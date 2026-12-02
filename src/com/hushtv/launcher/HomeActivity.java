@@ -3961,7 +3961,7 @@ public final class HomeActivity extends Activity {
 
     private static final List<String> SCENE_NAMES = Arrays.asList("dusk_ridge.jpg", "moonrise.jpg",
             "northern_lights.jpg", "blue_hour.jpg", "ember_dunes.jpg", "emerald_pines.jpg",
-            "alpine_peaks.jpg", "still_water.jpg", "city_lights.jpg");
+            "alpine_peaks.jpg", "still_water.jpg", "city_lights.jpg", "cosy_christmas.jpg");
     private boolean starsOk;
 
     private void updateStars() {

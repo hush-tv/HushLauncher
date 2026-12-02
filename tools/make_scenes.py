@@ -331,7 +331,108 @@ def city_lights():
     return ImageChops.add(img, lights.filter(ImageFilter.GaussianBlur(0.5)))
 
 
+def snow_line(base, amp, seed):
+    """Soft, rounded snowy hills."""
+    random.seed(seed)
+    p = [random.uniform(0, 6.28) for _ in range(3)]
+    pts = []
+    for x in range(0, W * S + 8, 8):
+        u = x / (W * S)
+        y = base + amp * (0.6 * math.sin(u * 2.6 + p[0]) + 0.3 * math.sin(u * 5.9 + p[1]) + 0.1 * math.sin(u * 13 + p[2]))
+        pts.append((x, y * S))
+    return pts
+
+
+def cosy_christmas():
+    """A snowy night: a cabin with warm windows and chimney smoke, snowy firs, fairy lights and falling snow."""
+    img = gradient([(0.00, (3, 6, 20)), (0.30, (8, 18, 46)), (0.48, (20, 40, 78)),
+                    (0.58, (44, 70, 110)), (0.66, (96, 112, 140))])
+    img = stars(img, 131, count=230, reach=0.5)
+    # A soft moon low on the left, well away from the clock.
+    cx, cy, r = 360, 300, 52
+    img = ImageChops.add(img, glow([cx - 260, cy - 260, cx + 260, cy + 260], (30, 34, 44), 110))
+    moon = Image.new("RGB", (W * S, H * S), 0)
+    ImageDraw.Draw(moon).ellipse([(cx - r) * S, (cy - r) * S, (cx + r) * S, (cy + r) * S], fill=(232, 236, 240))
+    img = ImageChops.lighter(img, moon.resize((W, H), Image.LANCZOS))
+    # Far snowy hills and fir rows.
+    img = layer(img, snow_line(0.60 * H, 40, 601), (122, 140, 168), 0.60 * H)
+    img = layer(img, pine_line(0.64 * H, 34, 603, 40), (34, 56, 76), 0.64 * H)
+    img = layer(img, snow_line(0.68 * H, 30, 605), (150, 166, 190), 0.68 * H)
+    # The cabin, standing on the near hill, to the right of the middle.
+    hx, hy = 1180, int(0.705 * H)
+    big = Image.new("RGB", (W * S, H * S), 0)
+    m = Image.new("L", (W * S, H * S), 0)
+    dm = ImageDraw.Draw(m)
+    body = [(hx - 120) * S, (hy - 110) * S, (hx + 120) * S, (hy + 10) * S]
+    roof = [((hx - 150) * S, (hy - 105) * S), (hx * S, (hy - 205) * S), ((hx + 150) * S, (hy - 105) * S)]
+    chimney = [(hx + 60) * S, (hy - 205) * S, (hx + 88) * S, (hy - 140) * S]
+    dm.rectangle(body, fill=255); dm.polygon(roof, fill=255); dm.rectangle(chimney, fill=255)
+    m = m.resize((W, H), Image.LANCZOS)
+    img = Image.composite(Image.new("RGB", (W, H), (30, 22, 26)), img, m)
+    # Snow on the roof.
+    sm = Image.new("L", (W * S, H * S), 0)
+    ImageDraw.Draw(sm).polygon([((hx - 156) * S, (hy - 100) * S), (hx * S, (hy - 212) * S), ((hx + 156) * S, (hy - 100) * S),
+                                ((hx + 140) * S, (hy - 92) * S), (hx * S, (hy - 190) * S), ((hx - 140) * S, (hy - 92) * S)], fill=255)
+    img = Image.composite(Image.new("RGB", (W, H), (214, 222, 236)), img, sm.resize((W, H), Image.LANCZOS))
+    # Warm windows and door, with a glow spilling onto the snow.
+    warm = (255, 182, 92)
+    img = ImageChops.add(img, glow([hx - 260, hy - 160, hx + 260, hy + 90], (70, 38, 10), 70))
+    wl = Image.new("RGB", (W, H), 0)
+    d = ImageDraw.Draw(wl)
+    for wx in (hx - 92, hx + 40):
+        d.rectangle([wx, hy - 82, wx + 52, hy - 36], fill=warm)
+        d.line([wx + 26, hy - 82, wx + 26, hy - 36], fill=(120, 70, 30), width=3)
+        d.line([wx, hy - 59, wx + 52, hy - 59], fill=(120, 70, 30), width=3)
+    d.rectangle([hx - 22, hy - 72, hx + 22, hy + 8], fill=(220, 140, 64))
+    img = ImageChops.lighter(img, wl)
+    img = ImageChops.add(img, wl.filter(ImageFilter.GaussianBlur(14)).point(lambda p: p // 2))
+    # Chimney smoke drifting up and to the left.
+    smoke = Image.new("RGB", (W, H), 0)
+    sd = ImageDraw.Draw(smoke)
+    for i in range(14):
+        t = i / 13
+        x, y, rr = hx + 74 - t * 150 + 18 * math.sin(t * 6), hy - 220 - t * 210, 14 + t * 40
+        k = int(46 * (1 - t))
+        sd.ellipse([x - rr, y - rr * 0.7, x + rr, y + rr * 0.7], fill=(k, k, k + 6))
+    img = ImageChops.add(img, smoke.filter(ImageFilter.GaussianBlur(16)))
+    # Near snowy ground and big firs, one dressed in fairy lights.
+    img = layer(img, snow_line(0.75 * H, 22, 607), (176, 190, 212), 0.75 * H)
+    img = layer(img, pine_line(0.79 * H, 26, 609, 120), (16, 30, 40), 0.79 * H)
+    img = layer(img, snow_line(0.86 * H, 14, 611), (110, 122, 146), 0.86 * H)
+    random.seed(613)
+    fl = Image.new("RGB", (W, H), 0)
+    fd = ImageDraw.Draw(fl)
+    tx, ty, th, tw = 620, int(0.80 * H), 230, 95
+    for row in range(7):
+        f = (row + 0.5) / 7
+        y = ty - th + f * th
+        half = tw * f
+        for k in range(int(4 + f * 9)):
+            x = tx - half + random.uniform(0, 2 * half)
+            c = random.choice([(255, 196, 96), (255, 120, 90), (140, 200, 255), (255, 230, 170)])
+            fd.ellipse([x - 3, y - 3, x + 3, y + 3], fill=c)
+    fd.polygon([(tx, ty - th - 16), (tx + 6, ty - th - 4), (tx + 18, ty - th - 4), (tx + 8, ty - th + 4),
+                (tx + 12, ty - th + 16), (tx, ty - th + 8), (tx - 12, ty - th + 16), (tx - 8, ty - th + 4),
+                (tx - 18, ty - th - 4), (tx - 6, ty - th - 4)], fill=(255, 214, 120))
+    tree = Image.new("L", (W * S, H * S), 0)
+    ImageDraw.Draw(tree).polygon([((tx - tw - 10) * S, ty * S), (tx * S, (ty - th - 4) * S), ((tx + tw + 10) * S, ty * S)], fill=255)
+    img = Image.composite(Image.new("RGB", (W, H), (14, 32, 34)), img, tree.resize((W, H), Image.LANCZOS))
+    img = ImageChops.add(img, fl.filter(ImageFilter.GaussianBlur(9)).point(lambda p: p // 2))
+    img = ImageChops.lighter(img, fl.filter(ImageFilter.GaussianBlur(0.8)))
+    # Gently falling snow, thinner near the clock.
+    sn = Image.new("RGB", (W, H), 0)
+    nd = ImageDraw.Draw(sn)
+    for _ in range(520):
+        x, y = random.randint(0, W), random.randint(0, int(H * 0.9))
+        if x > W - 640 and y < 300 and random.random() < 0.8:
+            continue
+        rr = random.choice([1, 1, 1.5, 2, 2.5])
+        b = random.randint(120, 220)
+        nd.ellipse([x - rr, y - rr, x + rr, y + rr], fill=(b, b, min(255, b + 15)))
+    return ImageChops.add(img, sn.filter(ImageFilter.GaussianBlur(0.7)))
+
+
 if __name__ == "__main__":
     for i, make in enumerate([dusk_ridge, blue_hour, northern_lights, moonrise,
-                              ember_dunes, emerald_pines, alpine_peaks, still_water, city_lights]):
+                              ember_dunes, emerald_pines, alpine_peaks, still_water, city_lights, cosy_christmas]):
         finish(make(), make.__name__, 200 + i)

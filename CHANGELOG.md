@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.38
+
+- New built-in wallpaper, Cosy Christmas: a snowy cabin with warm windows, a tree in fairy lights and falling snow. It joins the screensaver's night scenes too.
+
 ## 1.37
 
 - Online wallpapers (Settings → Wallpaper → Choose wallpaper → Online wallpapers): large landscape

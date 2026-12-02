@@ -37,7 +37,7 @@ final class SaverView extends FrameLayout {
     private static final String[] SCENES = {
             "asset:dusk_ridge.jpg", "asset:moonrise.jpg", "asset:northern_lights.jpg", "asset:blue_hour.jpg",
             "asset:ember_dunes.jpg", "asset:emerald_pines.jpg", "asset:alpine_peaks.jpg",
-            "asset:still_water.jpg", "asset:city_lights.jpg"};
+            "asset:still_water.jpg", "asset:city_lights.jpg", "asset:cosy_christmas.jpg"};
     private static final long FADE = 3000;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
