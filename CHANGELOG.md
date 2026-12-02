@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.39
+
+- Six new living scenes, drawn in 4K: Alpine lake, Lighthouse coast, Tropical bay, Winter
+  village, Autumn valley and Misty forest. Each changes with the time of day (dawn, day, dusk
+  and night) on its own, and they are calmer and richer than the old pictures. They come first
+  under Choose wallpaper, "Follow the time of day" uses them, and the screensaver shows them too.
+- The four plain gradients (Aurora, Carbon, Ember and Mist) are gone. If one of them was your
+  wallpaper, Hush switches to Alpine lake.
+
 ## 1.38
 
 - New built-in wallpaper, Cosy Christmas: a snowy cabin with warm windows, a tree in fairy lights and falling snow. It joins the screensaver's night scenes too.

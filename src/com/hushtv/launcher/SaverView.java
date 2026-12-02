@@ -37,7 +37,10 @@ final class SaverView extends FrameLayout {
     private static final String[] SCENES = {
             "asset:dusk_ridge.jpg", "asset:moonrise.jpg", "asset:northern_lights.jpg", "asset:blue_hour.jpg",
             "asset:ember_dunes.jpg", "asset:emerald_pines.jpg", "asset:alpine_peaks.jpg",
-            "asset:still_water.jpg", "asset:city_lights.jpg", "asset:cosy_christmas.jpg"};
+            "asset:still_water.jpg", "asset:city_lights.jpg", "asset:cosy_christmas.jpg",
+            // living scenes, each shown in its picture for the time of day
+            "asset:alpine_lake@", "asset:lighthouse_coast@", "asset:tropical_bay@",
+            "asset:winter_village@", "asset:autumn_valley@", "asset:misty_forest@"};
     private static final long FADE = 3000;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -308,7 +311,9 @@ final class SaverView extends FrameLayout {
     }
 
     private InputStream open(String value) throws IOException {
-        if (value.startsWith("asset:")) return getContext().getAssets().open("wallpapers/" + value.substring(6));
+        if (value.startsWith("asset:")) {
+            return getContext().getAssets().open("wallpapers/" + Scenes.resolve(getContext(), value).substring(6));
+        }
         if (value.startsWith("file:")) return new FileInputStream(value.substring(5));
         if (value.startsWith("content:")) {
             InputStream in = getContext().getContentResolver()

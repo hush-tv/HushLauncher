@@ -43,7 +43,8 @@ the download link on GitHub.
   own tiles. Any tile can also be given a picture of its own.
 
 **Wallpaper**
-- Fifteen built-in wallpapers, or your own pictures from the TV's storage or a USB drive.
+- Eighteen built-in wallpapers, including six living scenes that change with the time of day
+  (dawn, day, dusk and night), or your own pictures from the TV's storage or a USB drive.
 - Gallery with thumbnails and a live preview.
 - Follows the time of day, darkens at night, optional blur and dimming, and rotation through
   your own pictures.

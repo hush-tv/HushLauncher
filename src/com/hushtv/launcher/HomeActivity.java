@@ -175,8 +175,8 @@ public final class HomeActivity extends Activity {
             rotateWallpaperIfDue();
             if (prefs.nightDim() && isNight() != nightNow) applyWallpaper();
             updateStars(); // night may have fallen, or the weather changed
-            if (prefs.wallpaperAuto() && !sceneForNow().equals(autoScene)) {
-                wallpaperFadeMs = 2600; // the scene changes with the hour, slowly
+            if (autoScene != null && !Scenes.resolve(HomeActivity.this, currentWallpaper()).equals(autoScene)) {
+                wallpaperFadeMs = 2600; // a living scene moves to the next part of the day, slowly
                 applyWallpaper();
             }
             refreshWeather();
@@ -389,7 +389,7 @@ public final class HomeActivity extends Activity {
         leaveAmbient();
         restartAmbientTimer();
         updateStars();
-        if (prefs.wallpaperAuto() && autoScene != null && !sceneForNow().equals(autoScene)) applyWallpaper();
+        if (autoScene != null && !Scenes.resolve(this, currentWallpaper()).equals(autoScene)) applyWallpaper();
         refreshWeather();
         if (bootPending) {
             bootPending = false;
@@ -1558,21 +1558,15 @@ public final class HomeActivity extends Activity {
     }
 
     /** The current wallpaper's name, for the row that opens the picker. */
-    /** Night scenes for each part of the day, as {hour it starts, picture}. */
-    private static final Object[][] DAY = {
-            {1, "northern_lights"}, {5, "blue_hour"}, {8, "emerald_pines"}, {12, "alpine_peaks"},
-            {16, "ember_dunes"}, {19, "dusk_ridge"}, {22, "moonrise"}};
-
-    private static String sceneForNow() {
-        int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
-        String scene = (String) DAY[DAY.length - 1][1]; // before 1am it is still last night's
-        for (Object[] part : DAY) if (hour >= (Integer) part[0]) scene = (String) part[1];
-        return "asset:" + scene + ".jpg";
-    }
-
-    /** The wallpaper to show: the one chosen, or the scene for this time of day. */
+    /**
+     * The wallpaper to show: the one chosen, or with "follow the time of day" on, the chosen
+     * living scene (or Alpine lake when the choice isn't one). Living scenes are resolved to
+     * the picture for this hour when shown.
+     */
     private String currentWallpaper() {
-        return prefs.wallpaperAuto() ? sceneForNow() : apps.wallpaper();
+        String chosen = Scenes.valid(this, apps.wallpaper());
+        if (prefs.wallpaperAuto() && !Scenes.isLiving(chosen)) return Scenes.DEFAULT;
+        return chosen;
     }
 
     /** The saved credit of the current wallpaper if it came from the online gallery, else null. */
@@ -1586,7 +1580,8 @@ public final class HomeActivity extends Activity {
 
     private String wallpaperName() {
         if (prefs.wallpaperAuto()) return "Time of day";
-        String value = apps.wallpaper();
+        String value = Scenes.valid(this, apps.wallpaper());
+        if (Scenes.isLiving(value)) return Scenes.name(value);
         if (value.startsWith("asset:")) return prettyName(value.substring(6));
         if (value.startsWith("file:")) return prettyName(new File(value.substring(5)).getName());
         return "Plain black";
@@ -3409,19 +3404,26 @@ public final class HomeActivity extends Activity {
     /** Every wallpaper that can be chosen, as {value, name}: plain black, the built-in set, then your own. */
     private List<String[]> wallpaperChoices() {
         List<String[]> out = new ArrayList<>();
-        // Your own pictures first, then the scenes, then the plain dark ones.
+        // Your own pictures first, then the living scenes, Cosy Christmas, the older scenes, the plain dark ones.
         for (File f : images(wallpaperDir())) {
             out.add(new String[]{"file:" + f.getAbsolutePath(), prettyName(f.getName())});
         }
-        List<String> plain = Arrays.asList("aurora.jpg", "carbon.jpg", "ember.jpg", "graphite.jpg",
-                "midnight.jpg", "mist.jpg");
+        for (String scene : Scenes.LIVING) {
+            String value = "asset:" + scene + "@";
+            out.add(new String[]{value, Scenes.name(value)});
+        }
+        List<String> plain = Arrays.asList("graphite.jpg", "midnight.jpg");
         try {
             String[] bundled = getAssets().list("wallpapers");
             if (bundled != null) {
                 Arrays.sort(bundled);
                 java.util.Set<String> mine = new java.util.HashSet<>();
                 for (String[] o : out) mine.add(o[1]);
+                if (Arrays.asList(bundled).contains("cosy_christmas.jpg")) {
+                    out.add(new String[]{"asset:cosy_christmas.jpg", prettyName("cosy_christmas.jpg")});
+                }
                 for (String name : bundled) {
+                    if (name.contains("@") || name.equals("cosy_christmas.jpg")) continue; // living scene parts
                     if (!plain.contains(name) && !mine.contains(prettyName(name))) {
                         out.add(new String[]{"asset:" + name, prettyName(name)});
                     }
@@ -3855,8 +3857,9 @@ public final class HomeActivity extends Activity {
 
     /** Shows the saved wallpaper. */
     private void applyWallpaper() {
-        String value = currentWallpaper();
-        autoScene = prefs.wallpaperAuto() ? value : null;
+        String chosen = currentWallpaper();
+        String value = Scenes.resolve(this, chosen);
+        autoScene = Scenes.isLiving(chosen) ? value : null; // re-applied when the part of the day changes
         renderWallpaper(value);
     }
 
@@ -3925,7 +3928,8 @@ public final class HomeActivity extends Activity {
                 if (generation != wallpaperGeneration) return;
                 showWallpaper(result); // null = plain black
                 // Stars twinkle only over the built-in night scenes, which have a sky for them.
-                starsOk = value.startsWith("asset:") && SCENE_NAMES.contains(value.substring(6)) && blur <= 1;
+                starsOk = value.startsWith("asset:") && blur <= 1 && (SCENE_NAMES.contains(value.substring(6))
+                        || value.endsWith("@night.jpg")); // living scenes only in their night picture
                 updateStars();
                 // Tiles drawn before this wallpaper was known carry the old colour.
                 if (matchAccent && !all.isEmpty() && row.getChildCount() > 0) {
@@ -4044,7 +4048,11 @@ public final class HomeActivity extends Activity {
 
     /** Opens a wallpaper value: a bundled asset, a file, or a picture known to the device. */
     private InputStream open(String value) throws IOException {
-        if (value.startsWith("asset:")) return getAssets().open("wallpapers/" + value.substring(6));
+        if (value.startsWith("asset:")) {
+            value = Scenes.valid(this, value);
+            if (Scenes.isLiving(value)) value = Scenes.thumb(value); // a living scene's thumbnail is its dusk
+            return getAssets().open("wallpapers/" + value.substring(6));
+        }
         if (value.startsWith("file:")) return new FileInputStream(value.substring(5));
         if (value.startsWith("content:")) {
             InputStream in = getContentResolver().openInputStream(Uri.parse(value.substring(8)));

@@ -3,3 +3,4 @@ build/
 *.idsig
 extras/
 .DS_Store
+preview/scenes4k/
