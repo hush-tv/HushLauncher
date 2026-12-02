@@ -3188,6 +3188,7 @@ public final class HomeActivity extends Activity {
     }
 
     private static String prettyName(String file) {
+        if (file.equals("blue_hour.jpg")) return "Blue hour classic"; // the living one is "Blue hour"
         int dot = file.lastIndexOf('.');
         String base = (dot > 0 ? file.substring(0, dot) : file).replace('_', ' ').replace('-', ' ');
         return base.isEmpty() ? file : Character.toUpperCase(base.charAt(0)) + base.substring(1);

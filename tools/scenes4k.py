@@ -4,7 +4,7 @@
     python3 tools/scenes4k.py all <outdir>
 
 Scenes: alpine_lake, lighthouse_coast, desert_milky_way, misty_forest, city_rain, tropical_bay,
-winter_village, autumn_valley.  Times: dawn, day, dusk, night.
+winter_village, autumn_valley, blue_hour_living.  Times: dawn, day, dusk, night.
 Renders 3840x2160, JPEG q92 sRGB.  Needs numpy and Pillow.
 
 Home-screen rules every scene follows: the top-right corner (clock, ~1280x640 at 4K) stays calm
@@ -25,7 +25,7 @@ from PIL import Image, ImageDraw
 W, H = 3840, 2160
 F32 = np.float32
 SCENES = ("alpine_lake", "lighthouse_coast", "desert_milky_way", "misty_forest", "city_rain", "tropical_bay",
-          "winter_village", "autumn_valley")
+          "winter_village", "autumn_valley", "blue_hour_living")
 TIMES = ("dawn", "day", "dusk", "night")
 
 # ----------------------------------------------------------------------------- colour
@@ -1933,7 +1933,128 @@ def scene_autumn_valley(t):
     return finish(img, p, 8)
 
 
-SCENE_FN = {"alpine_lake": scene_alpine_lake, "lighthouse_coast": scene_lighthouse_coast,
+# ----------------------------------------------------------------------------- blue hour (living)
+
+BH = {
+    # sky stops (y fraction, sRGB), horizon glow, ridge colours far -> near, valley mist, stars, rim
+    "dawn": dict(sky=[(0.0, "#070c1e"), (0.22, "#10203f"), (0.40, "#24406e"), (0.505, "#40608c"),
+                      (0.565, "#7a88a6")],
+                 glow="#d8aa94", glow_k=0.55, glow2="#9aa8c4",
+                 ridges=["#4a6890", "#2e4c7a", "#1a3460", "#0c1c38", "#04070f"],
+                 mist="#8a9ab8", mist_k=0.42, stars=0.10, rim="#c8b4b0", rim_k=0.18),
+    "day": dict(sky=[(0.0, "#1a2c4a"), (0.22, "#2a4468"), (0.40, "#46648a"), (0.50, "#6c84a4"),
+                     (0.565, "#8a9cb4")],
+                glow="#c4ccd6", glow_k=0.35, glow2="#a8b8cc",
+                ridges=["#647e9e", "#46607f", "#2e4664", "#192a42", "#080d18"],
+                mist="#9aacc2", mist_k=0.45, stars=0.0, rim="#d4dce6", rim_k=0.10),
+    "dusk": dict(sky=[(0.0, "#03050f"), (0.20, "#060f27"), (0.38, "#0f2048"), (0.47, "#1c3a6a"),
+                      (0.525, "#2c5286"), (0.565, "#4c6e9a")],
+                 glow="#a8a8b2", glow_k=0.42, glow2="#5a7aa4",
+                 ridges=["#3c5c88", "#24426e", "#132a52", "#091530", "#030509"],
+                 mist="#5a7aa8", mist_k=0.36, stars=0.55, rim="#8aa4cc", rim_k=0.12),
+    "night": dict(sky=[(0.0, "#020309"), (0.22, "#040a1a"), (0.40, "#08142e"), (0.50, "#0e1e3e"),
+                       (0.56, "#18294a")],
+                  glow="#4a5670", glow_k=0.18, glow2="#22385e",
+                  ridges=["#1c2e4e", "#122240", "#0a162e", "#050b1a", "#020306"],
+                  mist="#22365a", mist_k=0.30, stars=1.0, rim="#7890bc", rim_k=0.30),
+}
+
+
+def _srgb_lin(hexstr):
+    return lin(hexstr)
+
+
+def scene_blue_hour_living(t):
+    d = BH[t]
+    p = P(t, sun=(0.58, 0.56), corner=0.0)
+    # sky: smooth multi-stop gradient, extended below the last stop
+    stops = [(a, lin(c)) for a, c in d["sky"]]
+    y = (YY[:, :1] / H)
+    col = np.zeros((H, 1, 3), F32) + stops[0][1]
+    for (a, ca), (b, cb) in zip(stops, stops[1:]):
+        k = smooth(a, b, y)
+        col = np.where((y >= a)[..., None], mix(ca, cb, ((y - a) / (b - a)).clip(0, 1)[..., None] ** 1.0), col)
+    col = blur(np.pad(col, ((300, 300), (0, 0), (0, 0)), mode="edge"), 1, 90)[300:-300]  # no kinks at the stops
+    img = np.broadcast_to(col, (H, W, 3)).copy()
+    # horizon glow: wide and soft, slightly right of centre, a tighter warm core on the skyline
+    gx, gy = W * 0.58, H * 0.555
+    dx = (XX - gx) / W
+    dy = (YY - gy) / H
+    above = np.where(dy < 0, 1.0, 0.35).astype(F32)
+    wide = np.exp(-(dx * dx / 0.10 + dy * dy / 0.0035 / above))
+    core = np.exp(-(dx * dx / 0.03 + dy * dy / 0.0006 / above))
+    img += (wide * 0.06 * d["glow_k"])[..., None] * lin(d["glow2"])
+    img += (core * 0.07 * d["glow_k"])[..., None] * lin(d["glow"])
+    # very soft, large-scale variation so the sky isn't a dead gradient
+    n = _up(noise2(W // 8, H // 8, 3, 901, 3, aspect=0.6), W, H)
+    img *= (1 + 0.035 * n * smooth(0.6, 0.2, y))[..., None]
+    # stars only where the sky is dark enough, thinning toward the horizon
+    if d["stars"] > 0:
+        rng = np.random.default_rng(902)
+        ymax = int(H * 0.50)
+        cnt = int(260 + 900 * d["stars"])
+        xs, ys = rng.uniform(0, W, cnt), rng.uniform(0, ymax, cnt) ** 1.0
+        keep = rng.uniform(0, 1, cnt) < smooth(ymax, ymax * 0.3, ys)
+        acc = np.zeros((ymax, W), F32)
+        br = (rng.pareto(2.8, cnt) * 0.05 + 0.03) * keep
+        np.add.at(acc, (ys.astype(int), xs.astype(int)), br.astype(F32))
+        acc = blur(acc, 1.3) * 11
+        img[:ymax] += (acc * d["stars"] * 0.35)[..., None] * np.array([0.80, 0.88, 1.0], F32)
+    # five rolling ridges, far -> near: crest control points traced from the original blue_hour.jpg
+    crests = [
+        [(0, .600), (.05, .585), (.12, .560), (.18, .530), (.27, .512), (.36, .508), (.42, .500), (.47, .522),
+         (.55, .545), (.62, .540), (.70, .530), (.78, .545), (.85, .552), (1, .560)],
+        [(0, .590), (.04, .592), (.11, .612), (.20, .632), (.30, .612), (.36, .606), (.43, .622), (.52, .650),
+         (.62, .655), (.72, .620), (.80, .565), (.86, .545), (.93, .548), (1, .560)],
+        [(0, .655), (.09, .675), (.19, .700), (.29, .712), (.37, .722), (.45, .668), (.55, .640), (.66, .625),
+         (.75, .636), (.85, .630), (.93, .615), (1, .618)],
+        [(0, .745), (.10, .742), (.20, .735), (.28, .728), (.38, .732), (.48, .705), (.58, .682), (.68, .688),
+         (.78, .712), (.88, .758), (1, .770)],
+        [(0, .790), (.10, .788), (.24, .800), (.38, .842), (.50, .856), (.62, .836), (.75, .805), (.87, .790),
+         (1, .798)],
+    ]
+    spec = [(18, 12.0, 911), (16, 11.0, 912), (16, 10.0, 913), (14, 9.0, 914), (12, 8.0, 915)]
+    u = XS / W
+    mist_c = lin(d["mist"])
+    rim = lin(d["rim"])
+    for i, ((amp, cells, sd), cr) in enumerate(zip(spec, crests)):
+        cx, cy = zip(*cr)
+        h = np.interp(u, cx, cy).astype(F32) * H
+        h = blur(np.pad(h, 400, mode="edge")[None, :], 70)[0][400:-400]
+        h = h + amp * (W / 1920) * noise1(W, cells, sd, 4, 0.5)
+        h = blur(h[None, :].astype(F32), 4)[0]
+        top = int(max(0, h.min() - 4))
+        ys = YY[top:, :1]
+        m = np.clip(ys - h[None, :] + 0.5, 0, 1)
+        dp = np.clip(ys - h[None, :], 0, None)
+        c = lin(d["ridges"][i])
+        far = 1 - i / 4
+        # gentle aerial lift at the crest fading into the body; deeper layers settle darker
+        lift = np.exp(-dp / (220 - 30 * i))
+        colr = c * (0.93 + 0.12 * lift)[..., None]
+        # rim: thin light line where the sky light grazes the crest (stronger toward the glow)
+        side = np.exp(-((u - 0.58) / 0.45) ** 2)[None, :]
+        colr = colr + (np.exp(-dp / 2.2) * d["rim_k"] * 0.12 * (0.4 + 0.6 * side) * (0.5 + 0.5 * far))[..., None] * rim
+        # valley mist pooling low in each layer (shows just above the next nearer crest)
+        if i < 3:
+            nm = _up(noise2(W // 8, max(2, (H - top) // 8), 4, sd + 50, 4, aspect=5), W, H - top)
+            mz = smooth(0, 300, dp) * (0.88 + 0.12 * nm) * d["mist_k"] * (0.55 + 0.45 * far)
+            colr = mix(colr, mix(c, mist_c, 0.8), np.clip(mz, 0, 1)[..., None])
+        img = paint(img, m, colr, top)
+    # bottom: settle to near-black for the tiles
+    img *= (1 - 0.55 * smooth(0.78, 1.0, y))[..., None]
+    # light grade, grain and dither
+    s = np.clip(img, 0, 1) ** (1 / 2.2)
+    rng = np.random.default_rng(903)
+    grain = rng.standard_normal((H // 2, W // 2), dtype=F32)
+    grain = np.repeat(np.repeat(grain, 2, 0), 2, 1)
+    g = grain * 0.0045
+    tri = (rng.random((H, W), dtype=F32) - rng.random((H, W), dtype=F32)) / 255
+    s = s + (g + tri)[..., None]
+    return Image.fromarray((np.clip(s, 0, 1) * 255 + 0.5).astype(np.uint8))
+
+
+SCENE_FN = {"blue_hour_living": scene_blue_hour_living, "alpine_lake": scene_alpine_lake, "lighthouse_coast": scene_lighthouse_coast,
             "desert_milky_way": scene_desert_milky_way, "misty_forest": scene_misty_forest,
             "city_rain": scene_city_rain, "tropical_bay": scene_tropical_bay, "winter_village": scene_winter_village,
             "autumn_valley": scene_autumn_valley}

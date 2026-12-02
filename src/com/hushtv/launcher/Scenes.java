@@ -14,7 +14,7 @@ final class Scenes {
     private Scenes() {
     }
 
-    static final List<String> LIVING = Arrays.asList("alpine_lake", "lighthouse_coast", "tropical_bay",
+    static final List<String> LIVING = Arrays.asList("blue_hour_living", "alpine_lake", "lighthouse_coast", "tropical_bay",
             "winter_village", "autumn_valley", "misty_forest");
     static final String DEFAULT = "asset:alpine_lake@";
 
@@ -46,7 +46,7 @@ final class Scenes {
 
     /** Pretty name of a living scene value: "asset:alpine_lake@" gives "Alpine lake". */
     static String name(String living) {
-        String base = living.substring(6, living.length() - 1).replace('_', ' ');
+        String base = living.substring(6, living.length() - 1).replace("_living", "").replace('_', ' ');
         return Character.toUpperCase(base.charAt(0)) + base.substring(1);
     }
 

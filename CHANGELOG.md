@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.43
+
+- Blue hour is now a living scene too: the same calm blue hills, redrawn more smoothly, with dawn, day, dusk and night versions. The original stays in the gallery.
+
 ## 1.42
 
 - The wallpaper gallery shows short names for your downloaded pictures too, without "Wikimedia" or "NASA" in front.
