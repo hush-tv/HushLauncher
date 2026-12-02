@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.40
+
+- Fixed: with a downloaded picture that has a long name as the wallpaper, the Wallpaper settings page showed one large empty box. Long values in settings are now cut short with "…".
+
 ## 1.39
 
 - Six new living scenes, drawn in 4K: Alpine lake, Lighthouse coast, Tropical bay, Winter

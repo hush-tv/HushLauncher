@@ -1271,6 +1271,11 @@ public final class HomeActivity extends Activity {
         r.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         final TextView right = text(screenH * 0.026f * ts, hc ? 0xFFFFFFFF : 0xB3FFFFFF, "sans-serif-medium");
         right.setText(value);
+        // A long value (say a downloaded picture's name) must not squeeze the title to nothing:
+        // keep it to one line and at most about two-fifths of the row, cut off with "…".
+        right.setSingleLine(true);
+        right.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        right.setMaxWidth((int) (screenW * 0.13f));
         right.setPadding((int) (screenW * 0.008f), 0, 0, 0);
         right.setId(android.R.id.text2);
         r.addView(right);
