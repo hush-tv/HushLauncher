@@ -3449,7 +3449,7 @@ public final class HomeActivity extends Activity {
         List<String[]> out = new ArrayList<>();
         // Your own pictures first, then the living scenes, Cosy Christmas, the older scenes, the plain dark ones.
         for (File f : images(wallpaperDir())) {
-            out.add(new String[]{"file:" + f.getAbsolutePath(), prettyName(f.getName())});
+            out.add(new String[]{"file:" + f.getAbsolutePath(), shortName(f.getName())});
         }
         for (String scene : Scenes.LIVING) {
             String value = "asset:" + scene + "@";
@@ -3627,7 +3627,7 @@ public final class HomeActivity extends Activity {
     /** Copies a picture found on the device into the launcher's wallpapers folder and sets it. */
     private void addPicture(final String value, final String name) {
         runInBackground(() -> {
-            String safe = name.replaceAll("[^A-Za-z0-9 _-]", "").trim();
+            String safe = name.replaceAll("[^\\p{L}\\p{N} _-]", "").trim();
             if (safe.isEmpty()) safe = "Picture";
             // A number on the end, so a picture with the same name doesn't replace an earlier one.
             File pick = new File(wallpaperDir(), safe + ".jpg");

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.42
+
+- The wallpaper gallery shows short names for your downloaded pictures too, without "Wikimedia" or "NASA" in front.
+- Downloaded pictures keep letters like ü and é in their names.
+
 ## 1.41
 
 - Wallpaper settings simplified from nine rows to five: Choose wallpaper, Change with the time

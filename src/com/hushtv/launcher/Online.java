@@ -323,7 +323,7 @@ final class Online {
 
     /** A file name for the picture, safe on any file system and not already used. */
     static File fileFor(File dir, Item item) {
-        String safe = item.title.replaceAll("[^A-Za-z0-9 _-]", " ").replaceAll("\\s+", " ").trim();
+        String safe = item.title.replaceAll("[^\\p{L}\\p{N} _-]", " ").replaceAll("\\s+", " ").trim();
         if (safe.length() > 50) safe = safe.substring(0, 50).trim();
         if (safe.isEmpty()) safe = "Picture";
         String base = (item.nasa ? "NASA - " : "Wikimedia - ") + safe;
