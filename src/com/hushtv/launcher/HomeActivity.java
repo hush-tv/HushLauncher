@@ -987,7 +987,7 @@ public final class HomeActivity extends Activity {
             {"Tiles", "Size, position, corners, finish, icon pack", IconView.TILES},
             {"Selection", "Zoom, outline, glow, dimming, animation", IconView.SELECTION},
             {"Clock", "Clock, greeting, weather and corner buttons", IconView.CLOCK},
-            {"Wallpaper", "Picture, dimming and rotation", IconView.IMAGE},
+            {"Wallpaper", "Picture, sky effects and brightness", IconView.IMAGE},
             {"Screensaver", "Pictures, clock, timing and preview", IconView.MOON},
             {"All apps", "The app drawer", IconView.APPS},
             {"Privacy", "Tracker blocking and ad settings", IconView.VPN},
@@ -1086,6 +1086,22 @@ public final class HomeActivity extends Activity {
         }
         for (Prefs.Setting s : Prefs.ALL) {
             if (s.group.equals(settingsPage)) settingsList.addView(settingRow(s));
+        }
+        if (settingsPage.equals("Wallpaper")) {
+            settingsList.addView(row(-1, "More", "Blur, online wallpapers and reset", "\u203A", "wp_more", v -> {
+                settingsPage = Prefs.MORE_WALLPAPER;
+                buildSettingsList(null);
+            }));
+        }
+        if (settingsPage.equals(Prefs.MORE_WALLPAPER)) {
+            settingsList.addView(row(-1, "Reset wallpaper settings", "Back to how they started. Your pictures stay",
+                    "", "wp_reset", v -> {
+                        prefs.resetWallpaper();
+                        applyWallpaper();
+                        updateStars();
+                        notice("Wallpaper settings reset");
+                        buildSettingsList("wp_reset");
+                    }));
         }
         if (settingsPage.equals("Clock")) {
             settingsList.addView(row(-1, "Weather town", "Sent to Open-Meteo to look up its weather",
@@ -1531,11 +1547,11 @@ public final class HomeActivity extends Activity {
             applyWallpaper();
             applyLayoutSettings(true);
             updateStars();
-        } else if (s.key.equals("wp_dim") || s.key.equals("wp_blur") || s.key.equals("night_dim")
+        } else if (s.key.equals("wp_bright") || s.key.equals("wp_blur")
                 || s.key.equals("wp_auto")) applyWallpaper();
         else applyLayoutSettings(true);
         if (s.key.equals("weather")) refreshWeather();
-        if (s.key.equals("sky") || s.key.equals("weather") || s.key.equals("stars")) updateStars();
+        if (s.key.equals("sky") || s.key.equals("weather")) updateStars();
         // Bigger tiles than the artwork was loaded for: load it again at the new size.
         if (neededArtWidth() > apps.artWidth()) loadApps(false);
         // The settings rows themselves change size or colour: draw them again.
@@ -1588,8 +1604,27 @@ public final class HomeActivity extends Activity {
         String value = Scenes.valid(this, apps.wallpaper());
         if (Scenes.isLiving(value)) return Scenes.name(value);
         if (value.startsWith("asset:")) return prettyName(value.substring(6));
-        if (value.startsWith("file:")) return prettyName(new File(value.substring(5)).getName());
+        if (value.startsWith("file:")) return shortName(new File(value.substring(5)).getName());
         return "Plain black";
+    }
+
+    /**
+     * A short name for a picture of your own: a downloaded one loses its "Wikimedia - " or
+     * "NASA - " start and anything after " --", and only the first three words are kept.
+     */
+    private static String shortName(String file) {
+        int dot = file.lastIndexOf('.');
+        String base = dot > 0 ? file.substring(0, dot) : file;
+        for (String prefix : new String[]{"Wikimedia - ", "NASA - "}) {
+            if (base.startsWith(prefix)) base = base.substring(prefix.length());
+        }
+        int noise = base.indexOf(" --");
+        if (noise > 0) base = base.substring(0, noise);
+        String[] words = base.replace('_', ' ').trim().split("\\s+");
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < words.length && i < 3; i++) out.append(i > 0 ? " " : "").append(words[i]);
+        if (out.length() == 0) return prettyName(file);
+        return Character.toUpperCase(out.charAt(0)) + out.substring(1);
     }
 
     private TextView pill(String label, View.OnClickListener onClick) {
@@ -2949,6 +2984,9 @@ public final class HomeActivity extends Activity {
                     String key = settingsOption.key; // back to the setting it came from
                     settingsOption = null;
                     buildSettingsList(key);
+                } else if (overlay == SETTINGS && Prefs.MORE_WALLPAPER.equals(settingsPage)) {
+                    settingsPage = "Wallpaper"; // back from More to the Wallpaper page
+                    buildSettingsList("wp_more");
                 } else if (overlay == SETTINGS && settingsPage != null) {
                     String page = settingsPage; // back to the category it came from
                     settingsPage = null;
@@ -3512,10 +3550,31 @@ public final class HomeActivity extends Activity {
                 settingsList.addView(row(-1, "Online wallpapers", "Large photos from Wikimedia Commons and NASA", "\u203A",
                         "online", v -> openOnline()));
             }
+            if (!images(wallpaperDir()).isEmpty()) settingsList.addView(rotateRow());
         }
         final View target = toFocus != null ? toFocus : grid.getChildCount() > 0 ? grid.getChildAt(0)
                 : settingsList.getChildAt(settingsList.getChildCount() - 1);
         settingsList.post(target::requestFocus);
+    }
+
+    /**
+     * "Change your pictures", in the gallery. The gallery has no page of choices to open, so
+     * OK steps to the next choice, as Right does.
+     */
+    private View rotateRow() {
+        final Prefs.Setting s = findSetting("wp_rotate");
+        final LinearLayout r = (LinearLayout) settingRow(s);
+        r.setOnClickListener(v -> {
+            prefs.step(s, 1);
+            valueOf(r).setText(s.options[prefs.get(s)]);
+            settingChanged(s);
+        });
+        return r;
+    }
+
+    private static Prefs.Setting findSetting(String key) {
+        for (Prefs.Setting s : Prefs.ALL) if (s.key.equals(key)) return s;
+        throw new IllegalArgumentException(key);
     }
 
     private String previewValue;
@@ -3874,7 +3933,7 @@ public final class HomeActivity extends Activity {
      */
     private void renderWallpaper(final String value) {
         nightNow = isNight();
-        final int dim = Math.min(0xC0, prefs.wallpaperDimAlpha() + (prefs.nightDim() && nightNow ? 0x48 : 0));
+        final int dim = prefs.nightDim() && nightNow ? Prefs.NIGHT_DIM_ALPHA : prefs.wallpaperDimAlpha();
         final int blur = prefs.wallpaperBlur();
         final boolean matchAccent = prefs.accentFromWallpaper();
         final int generation = ++wallpaperGeneration;

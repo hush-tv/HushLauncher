@@ -20,6 +20,13 @@ final class Prefs {
         }
     }
 
+    /** The sub-page under Wallpaper → More. */
+    static final String MORE_WALLPAPER = "More wallpaper settings";
+
+    /** Every setting on the Wallpaper pages, cleared by "Reset wallpaper settings". */
+    private static final String[] WALLPAPER_KEYS = {"wp_auto", "sky", "wp_bright", "wp_blur", "online",
+            "wp_rotate", "stars", "wp_dim", "night_dim"};
+
     static final Setting[] ALL = {
             new Setting("Tiles", "tile_size", "Tile size", 1, "Small", "Medium", "Large", "Extra large"),
             new Setting("Tiles", "row_pos", "Row position", 2, "Upper", "Middle", "Lower", "Bottom"),
@@ -46,14 +53,18 @@ final class Prefs {
             new Setting("Clock", "greeting", "Greeting", 0, "Off", "On"),
             new Setting("Clock", "weather", "Weather", 0, "Off", "On"),
             new Setting("Clock", "temp_unit", "Temperature", 0, "\u00B0C", "\u00B0F"),
-            new Setting("Wallpaper", "wp_auto", "Follow the time of day", 0, "Off", "On"),
-            new Setting("Wallpaper", "stars", "Stars on clear nights", 1, "Off", "On"),
-            new Setting("Wallpaper", "sky", "Weather effects", 2, "Off", "Subtle", "Normal"),
-            new Setting("Wallpaper", "wp_dim", "Wallpaper dimming", 1, "None", "Light", "Medium", "Heavy"),
-            new Setting("Wallpaper", "night_dim", "Darker at night", 0, "Off", "On"),
-            new Setting("Wallpaper", "wp_blur", "Wallpaper blur", 0, "Off", "Light", "Strong"),
-            new Setting("Wallpaper", "wp_rotate", "Rotate your images", 0, "Off", "Every 30 minutes", "Every hour", "Every day"),
-            new Setting("Wallpaper", "online", "Online wallpapers", 1, "Off", "On"),
+            new Setting("Wallpaper", "wp_auto", "Change with the time of day", 0, "Off", "On"),
+            new Setting("Wallpaper", "sky", "Sky effects", 2, "Off", "Subtle", "Normal"),
+            new Setting("Wallpaper", "wp_bright", "Brightness", 1, "Normal", "Softer", "Dim", "Dark", "Darker at night"),
+            new Setting(MORE_WALLPAPER, "wp_blur", "Wallpaper blur", 0, "Off", "Light", "Strong"),
+            new Setting(MORE_WALLPAPER, "online", "Online wallpapers", 1, "Off", "On"),
+            // Shown in the wallpaper gallery once there is at least one picture of your own.
+            new Setting("", "wp_rotate", "Change your pictures", 0, "Off", "Every 30 minutes", "Every hour", "Every day"),
+            // Before 1.41. No longer shown, but still read once to fill in Sky effects and
+            // Brightness, and kept so older backups restore with the right types.
+            new Setting("", "stars", "Stars on clear nights", 1, "Off", "On"),
+            new Setting("", "wp_dim", "Wallpaper dimming", 1, "None", "Light", "Medium", "Heavy"),
+            new Setting("", "night_dim", "Darker at night", 0, "Off", "On"),
             new Setting("Screensaver", "saver_style", "Shows", 0, "Night scenes", "Current wallpaper",
                     "Your pictures", "Clock on black"),
             new Setting("Screensaver", "saver_every", "Change picture", 1, "Every minute", "Every 5 minutes",
@@ -95,6 +106,12 @@ final class Prefs {
     private int anim() { return lite() ? 1 : get("anim"); }
 
     int get(Setting s) {
+        if ((s.key.equals("wp_bright") || s.key.equals("sky")) && !sp.contains("wp_bright")) migrateWallpaper();
+        return stored(s);
+    }
+
+    /** The saved choice, or the starting one if none (or a broken one) is saved. */
+    private int stored(Setting s) {
         int v;
         try {
             v = sp.getInt(s.key, s.def);
@@ -105,7 +122,11 @@ final class Prefs {
     }
 
     private int get(String key) {
-        for (Setting s : ALL) if (s.key.equals(key)) return get(s);
+        return get(find(key));
+    }
+
+    private static Setting find(String key) {
+        for (Setting s : ALL) if (s.key.equals(key)) return s;
         throw new IllegalArgumentException(key);
     }
 
@@ -120,6 +141,27 @@ final class Prefs {
 
     void set(String key, int index) {
         for (Setting s : ALL) if (s.key.equals(key)) set(s, index);
+    }
+
+    /**
+     * 1.41 folded nine wallpaper rows into five. Brightness comes from the old dimming and
+     * "Darker at night"; stars now follow Sky effects, so someone who had weather effects off
+     * but stars on gets Subtle rather than losing the stars. Runs once (also after restoring an
+     * older backup), as Brightness is saved straight away.
+     */
+    private void migrateWallpaper() {
+        int dim = stored(find("wp_dim"));
+        int bright = stored(find("night_dim")) == 1 && dim == 0 ? 4 : dim;
+        SharedPreferences.Editor ed = sp.edit().putInt("wp_bright", bright);
+        if (stored(find("sky")) == 0 && stored(find("stars")) == 1) ed.putInt("sky", 1);
+        ed.apply();
+    }
+
+    /** Puts every wallpaper setting back to how it started. The pictures themselves stay. */
+    void resetWallpaper() {
+        SharedPreferences.Editor ed = sp.edit();
+        for (String key : WALLPAPER_KEYS) ed.remove(key);
+        ed.putInt("wp_bright", 1).apply(); // the starting Brightness, so nothing is migrated
     }
 
     void reset() {
@@ -164,11 +206,13 @@ final class Prefs {
     int shine() { return lite() ? 0 : new int[]{0, 0x16, 0x30, 0x52}[get("shine")]; }
     boolean onlineWallpapers() { return get("online") == 1; }
     boolean wallpaperAuto() { return get("wp_auto") == 1; }
-    boolean stars() { return !lite() && get("stars") == 1; }
+    /** Stars on clear nights follow Sky effects: shown whenever it is not Off. */
+    boolean stars() { return !lite() && get("sky") != 0; }
     boolean autoUpdate() { return get("auto_update") == 1; }
 
     float skyStrength() { return lite() ? 0f : new float[]{0f, 0.55f, 1f}[get("sky")]; }
-    boolean nightDim() { return get("night_dim") == 1; }
+    /** Brightness is "Darker at night": no dimming by day, Medium at night. */
+    boolean nightDim() { return get("wp_bright") == 4; }
     int animMillis() { return new int[]{0, 170, 280}[anim()]; }
     /** Stiffness of the row's scrolling spring; higher settles faster. 0 = jump instantly. */
     float scrollStiffness() { return new float[]{0f, 17f, 11f}[anim()]; }
@@ -182,7 +226,10 @@ final class Prefs {
     boolean clock12h() { return get("clock_fmt") == 1; }
     boolean statusIcons() { return get("status") == 0; }
     boolean clockLeft() { return get("clock_pos") == 1; }
-    int wallpaperDimAlpha() { return new int[]{0, 0x40, 0x80, 0xB3}[get("wp_dim")]; }
+    /** The wallpaper's dimming by day, out of 255: Normal, Softer, Dim, Dark, Darker at night. */
+    int wallpaperDimAlpha() { return new int[]{0, 0x40, 0x80, 0xB3, 0}[get("wp_bright")]; }
+    /** The dimming for "Darker at night" after dark (the same as Dim). */
+    static final int NIGHT_DIM_ALPHA = 0x80;
     /** The smallest size the wallpaper is shrunk to when blurring it, as a divisor; 0 = no blur. */
     int wallpaperBlur() { return lite() ? 0 : new int[]{0, 8, 32}[get("wp_blur")]; }
     long rotateMillis() { return lite() ? 0 : new long[]{0, 30 * 60000L, 60 * 60000L, 24 * 60 * 60000L}[get("wp_rotate")]; }

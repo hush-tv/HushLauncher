@@ -46,10 +46,12 @@ the download link on GitHub.
 - Eighteen built-in wallpapers, including six living scenes that change with the time of day
   (dawn, day, dusk and night), or your own pictures from the TV's storage or a USB drive.
 - Gallery with thumbnails and a live preview.
-- Follows the time of day, darkens at night, optional blur and dimming, and rotation through
-  your own pictures.
-- Live weather effects: rain, storms, snow, drifting cloud and fog, matched to the current
-  weather where you live. Stars appear on clear nights.
+- Five settings: Choose wallpaper, Change with the time of day, Sky effects, Brightness
+  (Normal, Softer, Dim, Dark or Darker at night) and More (blur, online wallpapers, reset).
+- Change your pictures (in the gallery once you have added some) rotates through your own
+  pictures every 30 minutes, hour or day.
+- Sky effects: rain, storms, snow, drifting cloud and fog, matched to the current weather
+  where you live, and stars on clear nights.
 
 **Screensaver**
 - Slowly drifting scenes with a large clock, the date and the weather.
@@ -259,7 +261,7 @@ image library. Nothing is bundled with Hush and nothing is fetched until you ope
 thumbnail downloads that one picture (up to 25 MB) into `wallpapers/` and sets it. Pictures belong
 to their makers: Commons photos keep their creators' credit and licence, shown under the selected
 one and under Choose wallpaper once set. The first time, Hush asks before going online. Settings →
-Wallpaper → Online wallpapers → Off hides it, and it is never shown in kids mode.
+Wallpaper → More → Online wallpapers → Off hides it, and it is never shown in kids mode.
 
 To rename an app, hold OK on its tile and choose Rename; leave the name empty to put its own back.
 To hide an app, hold OK on it in all apps and choose Hide. Hidden apps are listed in

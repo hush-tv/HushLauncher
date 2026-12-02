@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.41
+
+- Wallpaper settings simplified from nine rows to five: Choose wallpaper, Change with the time
+  of day, Sky effects, Brightness and More.
+- Sky effects now include stars: they show on clear nights whenever Sky effects is not Off. If
+  you had weather effects off but stars on, it is set to Subtle.
+- One Brightness setting (Normal, Softer, Dim, Dark, Darker at night) replaces Wallpaper dimming
+  and Darker at night; your current choice carries over.
+- Extras under More: Wallpaper blur, Online wallpapers, and a new Reset wallpaper settings,
+  which leaves your pictures alone.
+- Rotating your own pictures has moved into the wallpaper gallery as "Change your pictures".
+- Choose wallpaper shows a short name for downloaded pictures.
+
 ## 1.40
 
 - Fixed: with a downloaded picture that has a long name as the wallpaper, the Wallpaper settings page showed one large empty box. Long values in settings are now cut short with "…".
