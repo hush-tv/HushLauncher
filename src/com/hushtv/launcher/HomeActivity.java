@@ -66,7 +66,7 @@ public final class HomeActivity extends Activity {
     private int screenW, screenH, overlay = NONE;
 
     private ImageView wallpaperView, wallpaperBack;
-    private TextView cornerLabel;
+    private LinearLayout cornerLabels;
     private LinearLayout iconCol;
     private LinearLayout clockBox, topBar, iconBox;
     private IconView vpnIcon, netIcon, appsIcon, gearIcon;
@@ -654,23 +654,35 @@ public final class HomeActivity extends Activity {
         iconBox.setBackground(pillBg);
         int pillPad = (int) (screenH * 0.008f);
         iconBox.setPadding(pillPad * 2, pillPad, pillPad, pillPad);
-        // The name of the selected corner button appears under the tray.
-        cornerLabel = text(screenH * 0.019f, 0xE6FFFFFF, "sans-serif-medium");
-        cornerLabel.setShadowLayer(screenH * 0.008f, 0f, screenH * 0.001f, 0xB3000000);
-        cornerLabel.setPadding(0, (int) (screenH * 0.010f), 0, 0);
-        cornerLabel.setAlpha(0f);
+        // While the tray has focus, each corner button's name shows under it: the selected one
+        // bright, the others dimmed. Otherwise no names, to keep the home screen calm.
+        cornerLabels = new LinearLayout(this);
+        cornerLabels.setOrientation(LinearLayout.HORIZONTAL);
+        cornerLabels.setPadding(pillPad * 2 - (int) (screenH * 0.0f), (int) (screenH * 0.008f), pillPad, 0);
+        cornerLabels.setClipChildren(false);
+        cornerLabels.setAlpha(0f);
         final String[] cornerNames = {"VPN", "Network", "All apps", "Settings"};
-        View[] corner = {vpnIcon, netIcon, appsIcon, gearIcon};
+        final View[] corner = {vpnIcon, netIcon, appsIcon, gearIcon};
+        final int gap = (int) (screenW * 0.006f), spill = (int) (icon * 0.45f);
         for (int i = 0; i < corner.length; i++) {
-            final String name = cornerNames[i];
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(icon, icon);
-            lp.rightMargin = (int) (screenW * 0.006f);
+            lp.rightMargin = gap;
             iconBox.addView(corner[i], lp);
+            TextView label = text(screenH * 0.016f, 0x80FFFFFF, "sans-serif-medium");
+            label.setText(cornerNames[i]);
+            label.setGravity(Gravity.CENTER_HORIZONTAL);
+            label.setSingleLine(true);
+            label.setShadowLayer(screenH * 0.008f, 0f, screenH * 0.001f, 0xB3000000);
+            // Wider than the button and overlapping its neighbours' space, so longer names fit.
+            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(icon + gap + 2 * spill,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            llp.leftMargin = -spill;
+            llp.rightMargin = -spill;
+            cornerLabels.addView(label, llp);
             corner[i].setOnFocusChangeListener((v, has) -> {
                 v.invalidate();
-                if (has) cornerLabel.setText(name);
                 // Losing focus to a neighbour is followed at once by that neighbour gaining it.
-                cornerLabel.animate().alpha(has ? 1f : 0f).setDuration(has ? 140 : 90).start();
+                iconBox.post(this::updateCornerLabels);
             });
         }
         iconCol = new LinearLayout(this);
@@ -678,7 +690,7 @@ public final class HomeActivity extends Activity {
         iconCol.setGravity(Gravity.CENTER_HORIZONTAL);
         iconCol.addView(iconBox, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        iconCol.addView(cornerLabel, new LinearLayout.LayoutParams(
+        iconCol.addView(cornerLabels, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
@@ -800,7 +812,8 @@ public final class HomeActivity extends Activity {
             weatherRange.setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.018f * ts);
             weatherRange.setTextColor(hc ? 0xFFFFFFFF : 0xA6FFFFFF);
             greetView.setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.036f * big);
-            cornerLabel.setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.019f * ts);
+            for (int i = 0; i < cornerLabels.getChildCount(); i++)
+                ((TextView) cornerLabels.getChildAt(i)).setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.016f * ts);
         }
         if (noticeView != null) {
             noticeView.setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.025f * ts);
@@ -1004,7 +1017,7 @@ public final class HomeActivity extends Activity {
             {"Tiles", "Size, position, corners, finish, icon pack", IconView.TILES},
             {Prefs.SELECTED, "Zoom, outline, highlight, dimming, animation", IconView.SELECTION},
             {"Clock", "Clock, greeting and corner buttons", IconView.CLOCK},
-            {"Weather", "Town, units and sky effects", IconView.CLOUD},
+            {"Weather", "Town and units", IconView.CLOUD},
             {"Wallpaper", "Picture, sky effects and brightness", IconView.IMAGE},
             {"Screensaver", "Pictures, clock, timing and preview", IconView.MOON},
             {"All apps", "The app drawer", IconView.APPS},
@@ -1136,8 +1149,6 @@ public final class HomeActivity extends Activity {
             settingsList.addView(row(-1, "Weather town", "Sent to Open-Meteo to look up its weather",
                     weather.place() == null ? "Not set" : weather.place(), "weather_place",
                     v -> askWeatherPlace()));
-            // Also on the Wallpaper page: rain, snow and stars drawn over the picture.
-            settingsList.addView(settingRow(findSetting("sky")));
         }
         if (settingsPage.equals("Screensaver")) {
             settingsList.addView(row(-1, "Preview", "See it now. Any button closes it", "\u203A", "saver_preview",
@@ -1159,9 +1170,10 @@ public final class HomeActivity extends Activity {
         if (settingsPage.equals("Get started")) buildSetupRows();
         if (settingsPage.equals("System")) {
             settingsList.addView(updateRow());
+            settingsList.addView(settingRow(findSetting("auto_update")));
             settingsList.addView(row(-1, "Android settings", "Network, display, apps and more", "\u203A",
                     "android", v -> startSafely(new Intent(Settings.ACTION_SETTINGS))));
-            settingsList.addView(row(-1, "Hush Home button", "For TVs without a home-screen setting. Turned on or off in Accessibility",
+            settingsList.addView(row(-1, "Hush Home button", "If Home opens the TV's old screen, turn this on in Accessibility",
                     redirectEnabled() ? "On" : "Off", "redirect", v -> openAccessibility()));
             if (isFireTv()) {
                 settingsList.addView(row(-1, "Amazon's home screen", "Opens it and leaves it alone for 5 minutes",
@@ -1231,6 +1243,7 @@ public final class HomeActivity extends Activity {
         apps.setBootApp(pkg);
         settingsBootPick = false;
         settingsAppPick = 0;
+        kidsSetup = false;
         buildSettingsList("boot");
     }
 
@@ -1266,6 +1279,32 @@ public final class HomeActivity extends Activity {
         }
     }
 
+    /** Names under the corner buttons: shown only while the tray has focus, the selected one bright. */
+    private void updateCornerLabels() {
+        boolean on = iconBox.hasFocus();
+        View focused = iconBox.getFocusedChild();
+        // The buttons sit close together when resting; while their names show, they spread out so
+        // each name fits under its own button without running into the next one.
+        int icon = iconBox.getChildAt(0).getLayoutParams().width;
+        int gap = on ? (int) (icon * 1.15f) : (int) (screenW * 0.006f);
+        for (int i = 0; i < cornerLabels.getChildCount(); i++) {
+            View button = iconBox.getChildAt(i);
+            LinearLayout.LayoutParams blp = (LinearLayout.LayoutParams) button.getLayoutParams();
+            if (blp.rightMargin != gap) {
+                blp.rightMargin = gap;
+                button.setLayoutParams(blp);
+            }
+            LinearLayout.LayoutParams llp = (LinearLayout.LayoutParams) cornerLabels.getChildAt(i).getLayoutParams();
+            llp.width = icon + gap;
+            llp.leftMargin = i == 0 ? -gap / 2 : 0; // centre each name under its button
+            llp.rightMargin = 0;
+            cornerLabels.getChildAt(i).setLayoutParams(llp);
+            ((TextView) cornerLabels.getChildAt(i)).setTextColor(button == focused ? 0xFFFFFFFF : 0x80FFFFFF);
+            cornerLabels.getChildAt(i).setVisibility(button.getVisibility() == View.GONE ? View.GONE : View.VISIBLE);
+        }
+        cornerLabels.animate().alpha(on ? 1f : 0f).setDuration(on ? 140 : 90).start();
+    }
+
     /** Whether the Home redirect is currently enabled as an accessibility service. */
     private boolean redirectEnabled() {
         String enabled = Settings.Secure.getString(getContentResolver(),
@@ -1273,14 +1312,27 @@ public final class HomeActivity extends Activity {
         return enabled != null && enabled.contains(getPackageName() + "/");
     }
 
-    /** Selects the row tagged {@code tag}, or the first row if there is none. */
+    /**
+     * Selects the row tagged {@code tag}. With none, a list of choices (like Privacy) starts on
+     * the ticked one; otherwise the first row.
+     */
     private void focusTagged(String tag) {
         if (warming) return;
         settingsList.post(() -> {
-            View target = tag == null ? null : settingsList.findViewWithTag(tag);
+            View target = tag == null ? tickedRow() : settingsList.findViewWithTag(tag);
             if (target == null && settingsList.getChildCount() > 0) target = settingsList.getChildAt(0);
             if (target != null) target.requestFocus();
         });
+    }
+
+    /** The first row showing "✓", when only one can be chosen; null otherwise. */
+    private View tickedRow() {
+        if (settingsAppPick == 1) return null; // kids' apps: several can be ticked
+        for (int i = 0; i < settingsList.getChildCount(); i++) {
+            TextView value = valueOf(settingsList.getChildAt(i));
+            if (value != null && "\u2713".contentEquals(value.getText())) return settingsList.getChildAt(i);
+        }
+        return null;
     }
 
     /**
@@ -1377,43 +1429,37 @@ public final class HomeActivity extends Activity {
     }
 
     /**
-     * Settings → System row: shows the version and what an update check found; OK checks or
-     * installs. Left and right turn the daily check on or off.
+     * Settings → System row: shows what an update check found; OK checks now or installs. The
+     * daily check is its own row below, Automatic updates.
      */
     private View updateRow() {
         String now = Updater.installedVersion(this);
-        final Prefs.Setting daily = findSetting("auto_update");
         String sub, value;
         if (Updater.state == 1) { sub = "Checking\u2026"; value = ""; }
         else if (Updater.state == 2) { sub = "Downloading\u2026 " + Updater.progress + "%"; value = ""; }
         else if (Updater.updateAvailable(this)) { sub = "Press OK to install"; value = "Version " + Updater.latestVersion + " ready"; }
-        else if (Updater.state == 3) { sub = Updater.error + ". Press OK to try again"; value = "v" + now; }
-        else if (Updater.latestVersion == null) { sub = "Press OK to check now"; value = "v" + now; }
-        else { sub = "Press OK to check again"; value = "Up to date"; }
-        final String checkWords = sub;
-        final LinearLayout r = row(-1, "Updates", sub + dailyWords(), value, "update", v -> {
+        else if (Updater.state == 3) { sub = Updater.error + ". Press OK to try again"; value = "Hush " + now; }
+        else if (Updater.latestVersion == null) { sub = "Hush " + now + " \u00B7 press OK to check now"; value = "Hush " + now; }
+        else { sub = "Hush " + now + lastCheckedWords(); value = "Up to date"; }
+        return row(-1, "Updates", sub, value, "update", v -> {
             if (Updater.updateAvailable(this)) {
                 if (Updater.ensureAllowed(this)) Updater.install(this, this::refreshUpdateRow);
                 else notice("Allow Hush to install updates, then press OK again");
             } else Updater.check(this, true, this::refreshUpdateRow);
         });
-        r.setOnKeyListener((v, code, e) -> {
-            if (e.getAction() != KeyEvent.ACTION_DOWN) return false;
-            if (code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_DPAD_LEFT) {
-                prefs.step(daily, 1); // two choices: either way swaps them
-                TextView second = (TextView) ((LinearLayout) r.getChildAt(0)).getChildAt(1);
-                second.setText(checkWords + dailyWords());
-                if (prefs.autoUpdate()) maybeCheckForUpdate();
-                return true;
-            }
-            return false;
-        });
-        return r;
     }
 
-    private String dailyWords() {
-        return prefs.autoUpdate() ? " \u00B7 Checks once a day (left or right turns it off)"
-                : " \u00B7 Daily check off (left or right turns it on)";
+    /** " · last checked today" (or yesterday, or a date) once a check has answered. */
+    private String lastCheckedWords() {
+        long when = Updater.lastChecked(this);
+        if (when <= 0) return "";
+        java.util.Calendar then = java.util.Calendar.getInstance(), today = java.util.Calendar.getInstance();
+        then.setTimeInMillis(when);
+        int days = today.get(java.util.Calendar.DAY_OF_YEAR) - then.get(java.util.Calendar.DAY_OF_YEAR)
+                + 365 * (today.get(java.util.Calendar.YEAR) - then.get(java.util.Calendar.YEAR));
+        if (days <= 0) return " \u00B7 last checked today";
+        if (days == 1) return " \u00B7 last checked yesterday";
+        return " \u00B7 last checked " + new SimpleDateFormat("d MMM", Locale.getDefault()).format(new Date(when));
     }
 
     private void refreshUpdateRow() {
@@ -1541,7 +1587,7 @@ public final class HomeActivity extends Activity {
                 "Android only allows it after one command from a computer or AI assistant. Steps: github.com/hush-tv/HushLauncher#privacy",
                 "", "dns_setup", null));
         if (!allowed) settingsList.addView(row(-1, "No computer? Use your router instead",
-                "In your router's settings, set DNS to 94.140.14.14 and 94.140.15.15 (AdGuard). This blocks trackers for every device at home.",
+                "In your router's settings, set the DNS servers to 94.140.14.14 and 94.140.15.15 (AdGuard). This blocks trackers for every device at home.",
                 "", "dns_router", null));
         else for (int i = 0; i < Privacy.SERVICES.length; i++) {
             final int index = i;
@@ -1563,11 +1609,11 @@ public final class HomeActivity extends Activity {
             final String custom = Privacy.customHost(this);
             final boolean customOn = Privacy.customInUse(this);
             settingsList.addView(row(-1, "Block trackers with your own service",
-                    custom == null ? "Type a DNS-over-TLS address, like dns.nextdns.io" : custom,
+                    custom == null ? "Use another blocking service (advanced)" : custom,
                     customOn ? "\u2713" : "\u203A", "dns_custom", v -> askDnsHost(custom)));
         }
         if (now == -1 && !Privacy.customInUse(this))
-            settingsList.addView(row(-1, "Custom DNS in use", "Set outside Hush, left as it is", "\u2713", "dnsx", null));
+            settingsList.addView(row(-1, "Another blocking service in use", "Set outside Hush, left as it is", "\u2713", "dnsx", null));
         }
         settingsList.addView(row(-1, "Ad personalisation", "Opens Google's ad settings, to reset or limit your ad ID",
                 "\u203A", "ads", v -> {
@@ -1619,7 +1665,10 @@ public final class HomeActivity extends Activity {
             updateStars();
         } else if (s.key.equals("wp_bright") || s.key.equals("wp_blur")
                 || s.key.equals("wp_auto")) applyWallpaper();
-        else applyLayoutSettings(true);
+        else if (s.key.equals("auto_update")) {
+            if (prefs.autoUpdate()) maybeCheckForUpdate();
+            return;
+        } else applyLayoutSettings(true);
         if (s.key.equals("weather")) refreshWeather();
         if (s.key.equals("sky") || s.key.equals("weather")) updateStars();
         // Bigger tiles than the artwork was loaded for: load it again at the new size.
@@ -1631,7 +1680,8 @@ public final class HomeActivity extends Activity {
 
     /** A setting: OK opens its list of choices, left and right step through them in place. */
     private View settingRow(Prefs.Setting s) {
-        final LinearLayout r = row(-1, s.title, null, prefs.label(s), s.key, v -> {
+        String sub = s.key.equals("lite") ? "Turns off moving effects for slower TVs" : null;
+        final LinearLayout r = row(-1, s.title, sub, prefs.label(s), s.key, v -> {
             settingsOption = s;
             buildSettingsList(null);
         });
@@ -1978,6 +2028,7 @@ public final class HomeActivity extends Activity {
         settingsOption = null;
         settingsBootPick = false;
         settingsAppPick = 0;
+        kidsSetup = false;
         settingsGallery = 0;
         buildSettingsList(null);
         settings.setAlpha(0.01f);
@@ -2587,6 +2638,10 @@ public final class HomeActivity extends Activity {
     }
 
     private void setKidsMode(boolean on) {
+        if (on && apps.kidsApps().isEmpty()) {
+            notice("Kids mode needs at least one app");
+            return;
+        }
         apps.setKidsOn(on);
         buildRow();
         drawerDirty = true;
@@ -2596,13 +2651,27 @@ public final class HomeActivity extends Activity {
         }
     }
 
+    /** Set while Kids mode is being set up: Back from the apps list goes on to the PIN. */
+    private boolean kidsSetup;
+
+    /** Turning Kids mode on: first the apps, then the PIN, then on. Never with no apps. */
+    private void continueKidsSetup() {
+        if (apps.kidsApps().isEmpty()) {
+            kidsSetup = true;
+            settingsAppPick = 1;
+            buildSettingsList(null);
+        } else if (!apps.hasPin()) chooseNewPin(() -> setKidsMode(true));
+        else setKidsMode(true);
+    }
+
     private void buildKidsRows() {
         settingsHint.setText("Only the chosen apps show. Settings need the PIN.");
         final boolean on = apps.kidsOn();
-        settingsList.addView(row(-1, "Kids mode", null, on ? "On" : "Off", "kids_on", v -> {
+        final boolean ready = apps.hasPin() && !apps.kidsApps().isEmpty();
+        settingsList.addView(row(-1, "Kids mode", on || ready ? null : "OK walks you through choosing apps and a PIN",
+                on ? "On" : ready ? "Off" : "Off \u2014 set up", "kids_on", v -> {
             if (on) askPin("Enter the PIN", () -> setKidsMode(false));
-            else if (!apps.hasPin()) chooseNewPin(() -> setKidsMode(true));
-            else setKidsMode(true);
+            else continueKidsSetup();
         }));
         settingsList.addView(row(-1, "Kids' apps", "The apps on the home row in kids mode",
                 apps.kidsApps().size() + OPENS, "kids_apps", v -> {
@@ -2619,8 +2688,9 @@ public final class HomeActivity extends Activity {
     /** The kids' apps chooser (OK ticks or unticks) or the hidden apps list (OK shows it again). */
     private void buildAppPick(String focusTag) {
         final boolean kids = settingsAppPick == 1;
-        settingsTitle.setText(kids ? "Kids' apps" : "Hidden apps");
-        settingsHint.setText(kids ? "OK adds or removes an app. Back when done."
+        settingsTitle.setText(kids && kidsSetup ? "Choose the apps" : kids ? "Kids' apps" : "Hidden apps");
+        settingsHint.setText(kids && kidsSetup ? "Pick at least one app, then press Back."
+                : kids ? "OK adds or removes an app. Back when done."
                 : "OK shows an app again. Back when done.");
         List<String> chosen = kids ? apps.kidsApps() : apps.hiddenApps();
         boolean any = false;
@@ -2726,6 +2796,7 @@ public final class HomeActivity extends Activity {
             settingsOption = null;
             settingsBootPick = false;
         settingsAppPick = 0;
+        kidsSetup = false;
             restoreArmed = false;
             resetArmed = false;
             settingsGallery = 0;
@@ -3075,8 +3146,14 @@ public final class HomeActivity extends Activity {
                     showOverlay(settingsFrom); // the tile picker was opened straight from a tile
                 } else if (overlay == SETTINGS && settingsAppPick != 0) {
                     String tag = settingsAppPick == 1 ? "kids_apps" : "hidden";
+                    boolean setup = settingsAppPick == 1 && kidsSetup;
                     settingsAppPick = 0;
-                    buildSettingsList(tag);
+                    kidsSetup = false;
+                    if (setup) {
+                        buildSettingsList("kids_on");
+                        if (apps.kidsApps().isEmpty()) notice("Kids mode needs at least one app");
+                        else continueKidsSetup();
+                    } else buildSettingsList(tag);
                 } else if (overlay == SETTINGS && settingsBootPick) {
                     settingsBootPick = false;
                     buildSettingsList("boot");
@@ -3383,18 +3460,125 @@ public final class HomeActivity extends Activity {
             thumb.setBitmap(kept); // already made on an earlier visit: no work, no waiting
             return;
         }
+        if (!thumbsPruned) {
+            thumbsPruned = true;
+            runThumb(this::pruneThumbFiles);
+        }
         runThumb(() -> {
             // Below normal priority, so making thumbnails never competes with drawing frames.
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
             Bitmap bmp = null;
-            try {
-                bmp = decode(value, 320, 180);
-            } catch (IOException | RuntimeException | OutOfMemoryError ignored) {
+            File saved = thumbFile(value);
+            if (saved != null && saved.isFile()) bmp = BitmapFactory.decodeFile(saved.getAbsolutePath());
+            if (bmp == null) {
+                try {
+                    bmp = decode(value, 320, 180);
+                } catch (IOException | RuntimeException | OutOfMemoryError ignored) {
+                }
+                if (bmp != null && saved != null) bmp = saveThumbFile(bmp, saved, value);
             }
             final Bitmap result = Apps.gpuOnly(bmp);
             if (result != null) synchronized (THUMBS) { THUMBS.put(value, result); }
             runOnUiThread(() -> thumb.setBitmap(result));
         });
+    }
+
+    /** Set once the saved thumbnails have been tidied in this run of the app. */
+    private static boolean thumbsPruned;
+
+    private File thumbDir() {
+        return new File(getCacheDir(), "thumbs");
+    }
+
+    /**
+     * What tells one version of a picture from another: for a file its date and size, for a
+     * built-in picture the version of Hush it came with.
+     */
+    private String thumbStamp(String value) {
+        if (value.startsWith("file:")) {
+            File f = new File(value.substring(5));
+            return f.isFile() ? f.lastModified() + "-" + f.length() : null;
+        }
+        return "v" + Updater.installedVersion(this);
+    }
+
+    /** Where the saved thumbnail of this version of the picture lives, or null if it can't be. */
+    private File thumbFile(String value) {
+        String stamp = thumbStamp(value);
+        if (stamp == null) return null;
+        return new File(thumbDir(), Integer.toHexString(value.hashCode()) + "_"
+                + Integer.toHexString((value + "|" + stamp).hashCode()) + ".jpg");
+    }
+
+    /**
+     * Saves a thumbnail at 320 pixels wide, with a note of its picture beside it so it can be
+     * tidied away later. Older saved versions of the same picture go. Returns the bitmap to show.
+     */
+    private Bitmap saveThumbFile(Bitmap bmp, File dest, String value) {
+        if (bmp.getWidth() > 320) {
+            try {
+                Bitmap small = Bitmap.createScaledBitmap(bmp, 320,
+                        Math.max(1, Math.round(bmp.getHeight() * 320f / bmp.getWidth())), true);
+                if (small != bmp) bmp.recycle();
+                bmp = small;
+            } catch (RuntimeException | OutOfMemoryError ignored) {
+            }
+        }
+        File dir = dest.getParentFile();
+        if (dir == null || (!dir.isDirectory() && !dir.mkdirs())) return bmp;
+        String prefix = dest.getName().substring(0, dest.getName().indexOf('_') + 1);
+        File[] old = dir.listFiles();
+        if (old != null) for (File f : old) if (f.getName().startsWith(prefix)) f.delete();
+        File part = new File(dir, dest.getName() + ".part");
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(part)) {
+            bmp.compress(Bitmap.CompressFormat.JPEG, 80, out);
+        } catch (IOException | RuntimeException e) {
+            part.delete();
+            return bmp;
+        }
+        try (java.io.FileOutputStream note = new java.io.FileOutputStream(srcNote(dest))) {
+            note.write(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (IOException ignored) {
+        }
+        if (!part.renameTo(dest)) part.delete();
+        return bmp;
+    }
+
+    private static File srcNote(File thumb) {
+        return new File(thumb.getParentFile(), thumb.getName().replace(".jpg", ".src"));
+    }
+
+    /** Removes saved thumbnails whose picture has gone or changed since. */
+    private void pruneThumbFiles() {
+        File[] files = thumbDir().listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            String name = f.getName();
+            if (name.endsWith(".part")) {
+                f.delete();
+                continue;
+            }
+            if (!name.endsWith(".jpg")) continue;
+            File note = srcNote(f);
+            String value = null;
+            try (InputStream in = new java.io.FileInputStream(note)) {
+                byte[] buf = new byte[(int) Math.min(note.length(), 8192)];
+                int n = in.read(buf);
+                if (n > 0) value = new String(buf, 0, n, java.nio.charset.StandardCharsets.UTF_8);
+            } catch (IOException ignored) {
+            }
+            File want = value == null ? null : thumbFile(value);
+            if (want == null || !want.getName().equals(name)) {
+                f.delete();
+                note.delete();
+            }
+        }
+        // Notes left without their picture.
+        File[] rest = thumbDir().listFiles();
+        if (rest != null) for (File f : rest) {
+            if (f.getName().endsWith(".src") && !new File(f.getParentFile(),
+                    f.getName().replace(".src", ".jpg")).isFile()) f.delete();
+        }
     }
 
     /** Gallery thumbnails kept between visits; each is small (320 x 180). */

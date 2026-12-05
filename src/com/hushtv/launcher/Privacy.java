@@ -25,9 +25,9 @@ import android.provider.Settings;
 final class Privacy {
     /** Name shown, what it blocks, and the DNS-over-TLS host (null = off). */
     static final String[][] SERVICES = {
-            {"Off", "Uses the TV's previous DNS setting", null},
+            {"Off", "Keeps the TV's own setting", null},
             {"AdGuard", "Blocks the most ads and trackers", "dns.adguard-dns.com"},
-            {"Mullvad", "Ads and trackers, from a no-logs VPN company", "adblock.dns.mullvad.net"},
+            {"Mullvad", "Ads and trackers, from a privacy company", "adblock.dns.mullvad.net"},
             {"Quad9", "Lightest: scam and malware sites only. Try it if an app breaks", "dns.quad9.net"},
     };
 

@@ -42,7 +42,7 @@ final class Prefs {
             new Setting("Tiles", "spacing", "Tile spacing", 1, "Tight", "Normal", "Wide"),
             new Setting("Tiles", "corners", "Corners", 1, "Square", "Soft", "Round"),
             new Setting("Tiles", "finish", "Tile look", 1, "Flat", "Glass", "Deep"),
-            new Setting("Tiles", "bright_tiles", "Bright tiles", 1, "Keep as they are", "Soften", "Dark style"),
+            new Setting("Tiles", "bright_tiles", "Bright tiles", 1, "Keep as they are", "Soften", "Dark"),
             new Setting("Tiles", "labels", "App names", 0, "Off", "Selected tile only", "Always"),
             new Setting("Tiles", "ambient", "Hide tiles when idle", 0, "Off", "After 1 minute", "After 5 minutes"),
             new Setting(SELECTED, "focus", "Selected tile effect", 0, "Outline and zoom", "Zoom only", "Outline only"),
@@ -87,8 +87,8 @@ final class Prefs {
             new Setting("All apps", "down_opens", "Down opens all apps", 0, "Off", "On"),
             new Setting("All apps", "columns", "Columns", 1, "5", "6", "7"),
             new Setting("All apps", "drawer_groups", "Group by type", 1, "Off", "On"),
-            // Shown as Left and Right on the Updates row in System.
-            new Setting("", "auto_update", "Daily check for updates", 1, "Off", "Once a day"),
+            // Shown on System, below the Updates row.
+            new Setting("", "auto_update", "Automatic updates", 1, "Off", "Once a day"),
             new Setting(EASIER, "text_size", "Text size", 0, "Normal", "Large", "Extra large"),
             new Setting(EASIER, "contrast", "High contrast", 0, "Off", "On"),
             new Setting(EASIER, "lite", "Lite mode", 0, "Off", "On"),

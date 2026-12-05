@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.45
+
+- Wallpaper gallery: thumbnails are saved on the TV, so after the first visit they show at once.
+  Saved ones for pictures that have gone are tidied away.
+- Sky effects is only on the Wallpaper page now. The Weather page is just town and units.
+- Updates is two rows on System: **Updates** (shows "Up to date", a new version, or your version,
+  and when it last checked; OK checks now or installs) and **Automatic updates** (Off or Once a
+  day). No more pressing Left or Right on the Updates row.
+- Privacy opens on the choice you are using, not on "Don't block". Other lists of choices do the
+  same.
+- Corner buttons: while you are on them, all four show their names underneath, the one you are on
+  brighter. On the home screen they show no names.
+- Kids mode: if it isn't set up, the row says "Off — set up", and OK walks you through choosing the
+  apps, then the PIN, then turns it on. It can't be turned on with no apps.
+- Plainer words: "Use another blocking service (advanced)", Mullvad is "from a privacy company",
+  "Hush Home button" on System, Lite mode "Turns off moving effects for slower TVs", and Bright
+  tiles' last choice is just "Dark".
+
 ## 1.44
 
 - Settings are easier to find your way around:

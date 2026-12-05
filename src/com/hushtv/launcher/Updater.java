@@ -78,6 +78,11 @@ final class Updater {
         try { return Integer.parseInt(s.replaceAll("[^0-9].*$", "")); } catch (NumberFormatException e) { return 0; }
     }
 
+    /** When a check last answered, or 0 if never. */
+    static long lastChecked(Context ctx) {
+        return sp(ctx).getLong("update_checked", 0);
+    }
+
     private static SharedPreferences sp(Context ctx) {
         return ctx.getSharedPreferences("home", Context.MODE_PRIVATE);
     }

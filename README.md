@@ -97,7 +97,7 @@ video itself (YouTube, Prime Video, live TV).
 | Choice | What it blocks | Pick it if |
 |---|---|---|
 | **AdGuard** (recommended) | The most ads and trackers | You're not sure: start here |
-| Mullvad | Ads and trackers | You'd rather trust a no-logs VPN company |
+| Mullvad | Ads and trackers | You'd rather trust a privacy company |
 | Quad9 | Scam and malware sites only | An app or login breaks with the others |
 
 **Your own service:** choose **Block trackers with your own service** and type its
@@ -192,7 +192,7 @@ Apps → See all apps (Google TV) or by holding Home → Apps (Fire TV); it is n
 **5. Follow Get started.** The guide opens by itself the first time and walks through:
 - **Making Hush your home screen.** Opens the TV's home-screen setting. On TVs without one
   (Fire TV and most Google TV devices) it opens Accessibility instead: turn on
-  **Hush Home button**, and the Home button opens Hush. On Fire TV, Amazon's home screen may
+  **Hush Home button** (Settings → System → **Hush Home button** takes you there), and the Home button opens Hush. On Fire TV, Amazon's home screen may
   flash for a moment before Hush appears; that is expected.
 - **Choosing your apps**, **picking a wallpaper**, **showing the weather** and **privacy**.
 
@@ -271,8 +271,9 @@ Settings → All apps → Hidden apps, where OK shows one again.
 
 Settings → Kids mode shows only the apps you choose on the home row. All apps, tile options and
 other apps can't be opened, and Settings asks for a 4-number PIN (three wrong tries means a
-30-second wait). Choose the apps under Kids' apps, then turn Kids mode on; the first time, you
-set the PIN. Turning it off needs the PIN too. The PIN is stored only as a salted hash and is
+30-second wait). Press OK on Kids mode: if it isn't set up yet (the row shows "Off — set up"), Hush
+walks you through choosing the apps and then setting the PIN, then turns it on. It never turns on
+with no apps chosen. Turning it off needs the PIN too. The PIN is stored only as a salted hash and is
 never included in backups.
 
 ## Getting back to the normal home screen
@@ -330,7 +331,7 @@ Hush checks GitHub once a day for a newer version. When there is one, a short no
 and Settings → System → **Updates** shows it; press OK to download and install it. Android asks
 once for permission to let Hush install updates, then shows its own confirmation. Your settings
 are kept. Android only accepts an update signed with the same key, so a tampered file cannot be
-installed. To turn the daily check off: Settings → System → Updates, then press Left or Right.
+installed. To turn the daily check off: Settings → System → **Automatic updates** → Off.
 
 ## Backup and restore
 
