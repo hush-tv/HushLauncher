@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.44
+
+- Settings are easier to find your way around:
+  - New **Easier to see** page near the top, with Text size, High contrast and Lite mode.
+  - New **Weather** page, after Clock, with Weather, Temperature, Weather town and Sky effects.
+  - "Selection" is now **Selected app**. Glow, Colour glow and Shine are one **Highlight** row
+    (Off, Soft, Strong); the three separate controls are still there under More.
+  - On the Tiles page, Dark tile style and Soften bright tiles are one **Bright tiles** row (Keep
+    as they are, Soften, Dark style), and Tile finish is now **Tile look**. Your tiles look the
+    same as before.
+  - **Corner buttons** is the same name everywhere. On the Clock page the Clock row is now **Show**.
+  - **Updates** is one row: it shows your version or the new one, OK checks or installs, and Left
+    or Right turns the daily check on or off.
+  - **About** at the bottom of System shows the version and where the source code lives.
+  - Kids mode has its own picture in Settings.
+  - Every row that opens another page or list shows "›".
+- The settings title stays put while the list scrolls, the last row is no longer cut off, and a
+  soft fade shows when there is more below.
+- The Privacy page has a one-line introduction.
+- When typing (for example the weather town), the settings behind are hidden instead of showing
+  half-words.
+- Wallpaper gallery: pictures show a soft placeholder until they load, and the chosen wallpaper
+  loads first, so it no longer looks blank. Names can use two lines. Downloaded pictures keep
+  their full title; older ones with lost letters show a tidier name.
+
 ## 1.43
 
 - Blue hour is now a living scene too: the same calm blue hills, redrawn more smoothly, with dawn, day, dusk and night versions. The original stays in the gallery.

@@ -11,7 +11,8 @@ import android.view.View;
 final class IconView extends View {
 
     static final int GEAR = 0, ETHERNET = 1, WIFI = 2, OFFLINE = 3, VPN = 4, APPS = 5,
-            TILES = 6, SELECTION = 7, CLOCK = 8, IMAGE = 9, MOON = 10;
+            TILES = 6, SELECTION = 7, CLOCK = 8, IMAGE = 9, MOON = 10,
+            KIDS = 11, EYE = 12, CLOUD = 13;
 
     private int type;
     private boolean dim;
@@ -197,6 +198,40 @@ final class IconView extends View {
                 hill.close();
                 path.addPath(hill);
                 path.addCircle(cx + 3.8f * u, cy - 2.2f * u, 1.5f * u, Path.Direction.CW);
+                break;
+            }
+            case KIDS: {
+                // a smiling face: a disc with two eyes and a smile cut out of it
+                path.addCircle(cx, cy, 8.6f * u, Path.Direction.CW);
+                path.addCircle(cx - 3f * u, cy - 2.2f * u, 1.3f * u, Path.Direction.CW);
+                path.addCircle(cx + 3f * u, cy - 2.2f * u, 1.3f * u, Path.Direction.CW);
+                Path smile = new Path();
+                smile.addArc(new RectF(cx - 4.6f * u, cy - 3.2f * u, cx + 4.6f * u, cy + 5.2f * u), 20f, 140f);
+                smile.arcTo(new RectF(cx - 3.0f * u, cy - 0.6f * u, cx + 3.0f * u, cy + 3.6f * u), 160f, -140f);
+                smile.close();
+                path.addPath(smile);
+                break;
+            }
+            case EYE: {
+                // an eye: a pointed oval with the iris cut out and the pupil left solid
+                path.moveTo(cx - 10f * u, cy);
+                path.quadTo(cx, cy - 10.5f * u, cx + 10f * u, cy);
+                path.quadTo(cx, cy + 10.5f * u, cx - 10f * u, cy);
+                path.close();
+                path.addCircle(cx, cy, 3.6f * u, Path.Direction.CW);
+                path.addCircle(cx, cy, 1.8f * u, Path.Direction.CW);
+                break;
+            }
+            case CLOUD: {
+                Path cloud = new Path();
+                cloud.setFillType(Path.FillType.WINDING);
+                cloud.addCircle(cx - 3.2f * u, cy + 1.2f * u, 4.2f * u, Path.Direction.CW);
+                cloud.addCircle(cx + 1.4f * u, cy - 1.4f * u, 5.4f * u, Path.Direction.CW);
+                cloud.addCircle(cx + 5.6f * u, cy + 2f * u, 3.6f * u, Path.Direction.CW);
+                cloud.addRoundRect(new RectF(cx - 7.4f * u, cy + 1.2f * u, cx + 9.2f * u, cy + 5.6f * u),
+                        2.2f * u, 2.2f * u, Path.Direction.CW);
+                path.addPath(cloud);
+                path.setFillType(Path.FillType.WINDING);
                 break;
             }
             case ETHERNET: {

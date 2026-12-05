@@ -136,7 +136,7 @@ final class Backup {
     private static String expectedType(SharedPreferences sp, String key) {
         for (Prefs.Setting s : Prefs.ALL) if (s.key.equals(key)) return "i";
         if (STRINGS.contains(key) || key.startsWith("tileimg_")
-                || key.startsWith(Apps.LABEL_PREFIX)) return "s";
+                || key.startsWith("wp_credit_") || key.startsWith("wp_title_") || key.startsWith(Apps.LABEL_PREFIX)) return "s";
         if (FLOATS.contains(key)) return "f";
         if (LONGS.contains(key)) return "l";
         if (key.equals("weather_code")) return "i";

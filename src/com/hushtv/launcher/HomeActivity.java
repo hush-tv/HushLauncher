@@ -810,7 +810,7 @@ public final class HomeActivity extends Activity {
             settingsTitle.setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.046f * big);
             settingsHint.setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.022f * ts);
             settingsHint.setTextColor(subColour());
-            settingsScroll.setBackground(settingsBackground());
+            settingsPanel.setBackground(settingsBackground());
         }
     }
 
@@ -938,26 +938,43 @@ public final class HomeActivity extends Activity {
     /** A panel on the right; the home screen stays visible beside it so changes preview live. */
     private ScrollView settingsScroll;
 
+    /** The settings panel's plate; the title stays put on it while the rows scroll. */
+    private LinearLayout settingsPanel;
+
     private View buildSettings() {
         settings = new FrameLayout(this);
         settings.setVisibility(View.GONE);
-        LinearLayout column = new LinearLayout(this);
-        column.setOrientation(LinearLayout.VERTICAL);
         int padX = (int) (screenW * 0.020f);
-        column.setPadding(padX, (int) (screenH * 0.065f), padX, (int) (screenH * 0.08f));
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        settingsPanel = panel;
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(padX, (int) (screenH * 0.065f), padX, 0);
         settingsTitle = text(screenH * 0.046f, 0xFFFFFFFF, "sans-serif-light");
         settingsTitle.setPadding((int) (screenW * 0.010f), 0, 0, 0);
-        column.addView(settingsTitle);
+        header.addView(settingsTitle);
         settingsHint = text(screenH * 0.022f, subColour(), "sans-serif");
-        settingsHint.setPadding((int) (screenW * 0.010f), (int) (screenH * 0.010f), 0, (int) (screenH * 0.028f));
-        column.addView(settingsHint);
+        settingsHint.setPadding((int) (screenW * 0.010f), (int) (screenH * 0.010f), 0, (int) (screenH * 0.020f));
+        header.addView(settingsHint);
+        panel.addView(header);
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        // Room below the last row, so it is fully on screen when selected.
+        column.setPadding(padX, (int) (screenH * 0.008f), padX, (int) (screenH * 0.10f));
         settingsList = new LinearLayout(this);
         settingsList.setOrientation(LinearLayout.VERTICAL);
         column.addView(settingsList);
         ScrollView scroll = panelScroll(column);
         settingsScroll = scroll;
-        scroll.setBackground(settingsBackground());
-        settings.addView(scroll, new FrameLayout.LayoutParams((int) (screenW * PANEL),
+        scroll.setClipChildren(true); // rows scroll under the title, not over it
+        // A soft fade at the bottom (and top) edge while there is more to scroll to. Scrolling
+        // also keeps the selected row this far from the edge.
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength((int) (screenH * 0.07f));
+        panel.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        panel.setBackground(settingsBackground());
+        settings.addView(panel, new FrameLayout.LayoutParams((int) (screenW * PANEL),
                 ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END));
         return settings;
     }
@@ -985,14 +1002,15 @@ public final class HomeActivity extends Activity {
     /** The settings categories: name, one-line summary, and glyph. */
     private static final Object[][] PAGES = {
             {"Tiles", "Size, position, corners, finish, icon pack", IconView.TILES},
-            {"Selection", "Zoom, outline, glow, dimming, animation", IconView.SELECTION},
-            {"Clock", "Clock, greeting, weather and corner buttons", IconView.CLOCK},
+            {Prefs.SELECTED, "Zoom, outline, highlight, dimming, animation", IconView.SELECTION},
+            {"Clock", "Clock, greeting and corner buttons", IconView.CLOCK},
+            {"Weather", "Town, units and sky effects", IconView.CLOUD},
             {"Wallpaper", "Picture, sky effects and brightness", IconView.IMAGE},
             {"Screensaver", "Pictures, clock, timing and preview", IconView.MOON},
             {"All apps", "The app drawer", IconView.APPS},
             {"Privacy", "Tracker blocking and ad settings", IconView.VPN},
-            {"Kids mode", "Only chosen apps, settings behind a PIN", IconView.APPS},
-            {"System", "Android settings, text size, start-up app, backup, reset", IconView.GEAR},
+            {"Kids mode", "Only chosen apps, settings behind a PIN", IconView.KIDS},
+            {"System", "Updates, Android settings, start-up app, backup, reset", IconView.GEAR},
     };
 
     /**
@@ -1064,6 +1082,11 @@ public final class HomeActivity extends Activity {
                         settingsPage = "Get started";
                         buildSettingsList(null);
                     }));
+            settingsList.addView(row(IconView.EYE, Prefs.EASIER, "Text size, high contrast and Lite mode", "\u203A",
+                    Prefs.EASIER, v -> {
+                        settingsPage = Prefs.EASIER;
+                        buildSettingsList(null);
+                    }));
             for (Object[] page : PAGES) {
                 final String name = (String) page[0];
                 settingsList.addView(row((Integer) page[2], name, (String) page[1], "\u203A", name, v -> {
@@ -1074,11 +1097,11 @@ public final class HomeActivity extends Activity {
             focusTagged(focusTag);
             return;
         }
-        settingsTitle.setText(settingsPage);
+        settingsTitle.setText(Prefs.MORE_SELECTED.equals(settingsPage) ? "More" : settingsPage);
         settingsHint.setText(settingsPage.equals("System") ? "Tools for the launcher and the TV."
                 : "OK shows the choices. Left and right step through them.");
         if (settingsPage.equals("Wallpaper")) {
-            settingsList.addView(row(-1, "Choose wallpaper", wallpaperCredit(), wallpaperName(), "wallpaper", v -> {
+            settingsList.addView(row(-1, "Choose wallpaper", wallpaperCredit(), wallpaperName() + OPENS, "wallpaper", v -> {
                 wallpaperBefore = currentWallpaper();
                 settingsGallery = 1;
                 buildSettingsList(null);
@@ -1086,6 +1109,12 @@ public final class HomeActivity extends Activity {
         }
         for (Prefs.Setting s : Prefs.ALL) {
             if (s.group.equals(settingsPage)) settingsList.addView(settingRow(s));
+        }
+        if (settingsPage.equals(Prefs.SELECTED)) {
+            settingsList.addView(row(-1, "More", "Glow, colour glow and shine one by one", "\u203A", "sel_more", v -> {
+                settingsPage = Prefs.MORE_SELECTED;
+                buildSettingsList(null);
+            }));
         }
         if (settingsPage.equals("Wallpaper")) {
             settingsList.addView(row(-1, "More", "Blur, online wallpapers and reset", "\u203A", "wp_more", v -> {
@@ -1103,10 +1132,12 @@ public final class HomeActivity extends Activity {
                         buildSettingsList("wp_reset");
                     }));
         }
-        if (settingsPage.equals("Clock")) {
+        if (settingsPage.equals("Weather")) {
             settingsList.addView(row(-1, "Weather town", "Sent to Open-Meteo to look up its weather",
                     weather.place() == null ? "Not set" : weather.place(), "weather_place",
                     v -> askWeatherPlace()));
+            // Also on the Wallpaper page: rain, snow and stars drawn over the picture.
+            settingsList.addView(settingRow(findSetting("sky")));
         }
         if (settingsPage.equals("Screensaver")) {
             settingsList.addView(row(-1, "Preview", "See it now. Any button closes it", "\u203A", "saver_preview",
@@ -1119,8 +1150,8 @@ public final class HomeActivity extends Activity {
         if (settingsPage.equals("Privacy")) buildPrivacyRows();
         if (settingsPage.equals("Kids mode")) buildKidsRows();
         if (settingsPage.equals("All apps")) {
-            settingsList.addView(row(-1, "Hidden apps (" + apps.hiddenApps().size() + ")",
-                    "Select one to show it again", "\u203A", "hidden", v -> {
+            settingsList.addView(row(-1, "Hidden apps", "Select one to show it again",
+                    apps.hiddenApps().size() + OPENS, "hidden", v -> {
                         settingsAppPick = 2;
                         buildSettingsList(null);
                     }));
@@ -1143,7 +1174,7 @@ public final class HomeActivity extends Activity {
                         }));
             }
             settingsList.addView(row(-1, "Open at start-up", "An app to open each time the TV starts",
-                    bootAppName(), "boot", v -> {
+                    bootAppName() + OPENS, "boot", v -> {
                         settingsBootPick = true;
                         buildSettingsList(null);
                     }));
@@ -1190,6 +1221,8 @@ public final class HomeActivity extends Activity {
                         applyWallpaper();
                         buildSettingsList("reset");
                     }));
+            settingsList.addView(row(-1, "About", "Open source \u00B7 github.com/hush-tv/HushLauncher",
+                    "Hush " + Updater.installedVersion(this), "about", null));
         }
         if (focusTag != null || !settingsPage.equals("Get started")) focusTagged(focusTag);
     }
@@ -1286,6 +1319,15 @@ public final class HomeActivity extends Activity {
         }
         r.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         final TextView right = text(screenH * 0.026f * ts, hc ? 0xFFFFFFFF : 0xB3FFFFFF, "sans-serif-medium");
+        // A value followed by the chevron: the chevron gets its own view, so a long value cut
+        // short with "…" never cuts the chevron off with it.
+        TextView chevron = null;
+        if (value != null && value.endsWith(OPENS) && !value.equals(OPENS)) {
+            value = value.substring(0, value.length() - OPENS.length());
+            chevron = text(screenH * 0.026f * ts, hc ? 0xFFFFFFFF : 0xB3FFFFFF, "sans-serif-medium");
+            chevron.setText("\u203A");
+            chevron.setPadding((int) (screenW * 0.008f), 0, 0, 0);
+        } else if (OPENS.equals(value)) value = "\u203A";
         right.setText(value);
         // A long value (say a downloaded picture's name) must not squeeze the title to nothing:
         // keep it to one line and at most about two-fifths of the row, cut off with "…".
@@ -1295,11 +1337,14 @@ public final class HomeActivity extends Activity {
         right.setPadding((int) (screenW * 0.008f), 0, 0, 0);
         right.setId(android.R.id.text2);
         r.addView(right);
+        if (chevron != null) r.addView(chevron);
+        final TextView arrow = chevron;
         final android.graphics.drawable.Drawable focused = focusPlate();
         r.setOnFocusChangeListener((v, has) -> {
             r.setBackground(has ? focused : null);
             name.setTextColor(has ? 0xFFFFFFFF : nameColour);
             right.setTextColor(has || hc ? 0xFFFFFFFF : 0xB3FFFFFF);
+            if (arrow != null) arrow.setTextColor(has || hc ? 0xFFFFFFFF : 0xB3FFFFFF);
         });
         if (onClick != null) r.setOnClickListener(onClick);
         return r;
@@ -1324,25 +1369,51 @@ public final class HomeActivity extends Activity {
         return both;
     }
 
+    /** Put after a row's value when OK opens another page or list: shown as "›" beside the value. */
+    private static final String OPENS = "\u2002\u203A";
+
     private static TextView valueOf(View row) {
         return row.findViewById(android.R.id.text2);
     }
 
-    /** Settings → System row: shows the version and what an update check found; OK checks or installs. */
+    /**
+     * Settings → System row: shows the version and what an update check found; OK checks or
+     * installs. Left and right turn the daily check on or off.
+     */
     private View updateRow() {
         String now = Updater.installedVersion(this);
+        final Prefs.Setting daily = findSetting("auto_update");
         String sub, value;
         if (Updater.state == 1) { sub = "Checking\u2026"; value = ""; }
         else if (Updater.state == 2) { sub = "Downloading\u2026 " + Updater.progress + "%"; value = ""; }
-        else if (Updater.updateAvailable(this)) { sub = "Version " + Updater.latestVersion + " is ready. Press OK to install"; value = "\u2191"; }
-        else if (Updater.state == 3) { sub = Updater.error + ". Press OK to try again"; value = ""; }
-        else { sub = Updater.latestVersion == null ? "Press OK to check for a newer version" : "Up to date"; value = "v" + now; }
-        return row(-1, "Updates", sub, value, "update", v -> {
+        else if (Updater.updateAvailable(this)) { sub = "Press OK to install"; value = "Version " + Updater.latestVersion + " ready"; }
+        else if (Updater.state == 3) { sub = Updater.error + ". Press OK to try again"; value = "v" + now; }
+        else if (Updater.latestVersion == null) { sub = "Press OK to check now"; value = "v" + now; }
+        else { sub = "Press OK to check again"; value = "Up to date"; }
+        final String checkWords = sub;
+        final LinearLayout r = row(-1, "Updates", sub + dailyWords(), value, "update", v -> {
             if (Updater.updateAvailable(this)) {
                 if (Updater.ensureAllowed(this)) Updater.install(this, this::refreshUpdateRow);
                 else notice("Allow Hush to install updates, then press OK again");
             } else Updater.check(this, true, this::refreshUpdateRow);
         });
+        r.setOnKeyListener((v, code, e) -> {
+            if (e.getAction() != KeyEvent.ACTION_DOWN) return false;
+            if (code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_DPAD_LEFT) {
+                prefs.step(daily, 1); // two choices: either way swaps them
+                TextView second = (TextView) ((LinearLayout) r.getChildAt(0)).getChildAt(1);
+                second.setText(checkWords + dailyWords());
+                if (prefs.autoUpdate()) maybeCheckForUpdate();
+                return true;
+            }
+            return false;
+        });
+        return r;
+    }
+
+    private String dailyWords() {
+        return prefs.autoUpdate() ? " \u00B7 Checks once a day (left or right turns it off)"
+                : " \u00B7 Daily check off (left or right turns it on)";
     }
 
     private void refreshUpdateRow() {
@@ -1460,8 +1531,7 @@ public final class HomeActivity extends Activity {
 
     /** Tracker blocking (Private DNS) and a shortcut to the TV's own ad settings. */
     private void buildPrivacyRows() {
-        settingsHint.setText("For privacy: blocks tracking. It can't remove ads inside videos, like YouTube's."
-                + " Hush itself collects nothing; with blocking on, the TV's address lookups go to the service you pick.");
+        settingsHint.setText("Blocks most ads and tracking for the whole TV, but not ads inside videos like YouTube's. Hush itself collects nothing.");
         if (!Privacy.supported()) {
             settingsList.addView(row(-1, "Tracker blocking", "Needs Android 9 or newer", "", "dns0", null));
         } else {
@@ -1505,7 +1575,7 @@ public final class HomeActivity extends Activity {
                     startSafely(ads.resolveActivity(getPackageManager()) != null ? ads
                             : new Intent(Settings.ACTION_PRIVACY_SETTINGS));
                 }));
-        settingsList.addView(row(-1, "Usage and diagnostics", "Android's privacy page: stop sending usage data to Google",
+        settingsList.addView(row(-1, "Usage and diagnostics", "Stop sending usage data to Google",
                 "\u203A", "privacy", v -> {
                     Intent priv = new Intent(Settings.ACTION_PRIVACY_SETTINGS);
                     android.content.pm.ResolveInfo r = getPackageManager().resolveActivity(priv, 0);
@@ -1561,7 +1631,7 @@ public final class HomeActivity extends Activity {
 
     /** A setting: OK opens its list of choices, left and right step through them in place. */
     private View settingRow(Prefs.Setting s) {
-        final LinearLayout r = row(-1, s.title, null, s.options[prefs.get(s)], s.key, v -> {
+        final LinearLayout r = row(-1, s.title, null, prefs.label(s), s.key, v -> {
             settingsOption = s;
             buildSettingsList(null);
         });
@@ -1569,7 +1639,7 @@ public final class HomeActivity extends Activity {
             if (e.getAction() != KeyEvent.ACTION_DOWN) return false;
             if (code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_DPAD_LEFT) {
                 prefs.step(s, code == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
-                valueOf(r).setText(s.options[prefs.get(s)]);
+                valueOf(r).setText(prefs.label(s));
                 settingChanged(s);
                 return true;
             }
@@ -1604,13 +1674,27 @@ public final class HomeActivity extends Activity {
         String value = Scenes.valid(this, apps.wallpaper());
         if (Scenes.isLiving(value)) return Scenes.name(value);
         if (value.startsWith("asset:")) return prettyName(value.substring(6));
-        if (value.startsWith("file:")) return shortName(new File(value.substring(5)).getName());
+        if (value.startsWith("file:")) return pictureName(new File(value.substring(5)).getName());
         return "Plain black";
     }
 
     /**
+     * The name shown for a picture of your own: a downloaded one's saved title (kept from 1.44,
+     * with its accented letters), otherwise a short name made from the file name.
+     */
+    private String pictureName(String file) {
+        String title = getSharedPreferences("home", MODE_PRIVATE).getString("wp_title_" + file, null);
+        if (title != null) {
+            String tidy = tidyName(title.replace('_', ' '), 6);
+            if (!tidy.isEmpty()) return tidy;
+        }
+        return shortName(file);
+    }
+
+    /**
      * A short name for a picture of your own: a downloaded one loses its "Wikimedia - " or
-     * "NASA - " start and anything after " --", and only the first three words are kept.
+     * "NASA - " start and anything after " --". Files saved before 1.42 lost their accented
+     * letters (so "Dülmen" became "D lmen"); the single letters left behind are dropped.
      */
     private static String shortName(String file) {
         int dot = file.lastIndexOf('.');
@@ -1620,10 +1704,20 @@ public final class HomeActivity extends Activity {
         }
         int noise = base.indexOf(" --");
         if (noise > 0) base = base.substring(0, noise);
-        String[] words = base.replace('_', ' ').trim().split("\\s+");
+        String out = tidyName(base.replace('_', ' '), 5);
+        return out.isEmpty() ? prettyName(file) : out;
+    }
+
+    /** Up to {@code most} words, leaving out lone letters (but not numbers); first letter upper case. */
+    private static String tidyName(String text, int most) {
         StringBuilder out = new StringBuilder();
-        for (int i = 0; i < words.length && i < 3; i++) out.append(i > 0 ? " " : "").append(words[i]);
-        if (out.length() == 0) return prettyName(file);
+        int kept = 0;
+        for (String word : text.trim().split("\\s+")) {
+            if (kept == most) break;
+            if (word.isEmpty() || (word.length() == 1 && !Character.isDigit(word.charAt(0)))) continue;
+            out.append(kept++ > 0 ? " " : "").append(word);
+        }
+        if (out.length() == 0) return "";
         return Character.toUpperCase(out.charAt(0)) + out.substring(1);
     }
 
@@ -2323,7 +2417,7 @@ public final class HomeActivity extends Activity {
                         : name == null ? "Couldn't find a town called " + typed.trim()
                         : "Weather set to " + name);
                 updateCorner();
-                if (overlay == SETTINGS && "Clock".equals(settingsPage) && settingsOption == null) {
+                if (overlay == SETTINGS && "Weather".equals(settingsPage) && settingsOption == null) {
                     buildSettingsList("weather_place");
                 }
             });
@@ -2436,6 +2530,12 @@ public final class HomeActivity extends Activity {
                     android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
                             | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
         }
+        // The settings rows behind would show through as half-words: hide them while it is open.
+        // (Faded rather than hidden, so the selected row keeps its focus for afterwards.)
+        if (settingsPanel != null) settingsPanel.setAlpha(0f);
+        dialog.setOnDismissListener(d -> {
+            if (settingsPanel != null) settingsPanel.setAlpha(1f);
+        });
         dialog.show();
         box.requestFocus();
     }
@@ -2505,7 +2605,7 @@ public final class HomeActivity extends Activity {
             else setKidsMode(true);
         }));
         settingsList.addView(row(-1, "Kids' apps", "The apps on the home row in kids mode",
-                String.valueOf(apps.kidsApps().size()), "kids_apps", v -> {
+                apps.kidsApps().size() + OPENS, "kids_apps", v -> {
                     settingsAppPick = 1;
                     buildSettingsList(null);
                 }));
@@ -2984,6 +3084,9 @@ public final class HomeActivity extends Activity {
                     String key = settingsOption.key; // back to the setting it came from
                     settingsOption = null;
                     buildSettingsList(key);
+                } else if (overlay == SETTINGS && Prefs.MORE_SELECTED.equals(settingsPage)) {
+                    settingsPage = Prefs.SELECTED; // back from More to the Selected app page
+                    buildSettingsList("sel_more");
                 } else if (overlay == SETTINGS && Prefs.MORE_WALLPAPER.equals(settingsPage)) {
                     settingsPage = "Wallpaper"; // back from More to the Wallpaper page
                     buildSettingsList("wp_more");
@@ -3417,7 +3520,7 @@ public final class HomeActivity extends Activity {
             List<String[]> choices = apps.packChoices();
             valueOf(holder[0]).setText(shortPackName(choices.get(currentPackIndex(choices))[1]));
         };
-        holder[0] = row(-1, "Icon pack", null, "", "icon_pack", v -> {
+        holder[0] = row(-1, "Icon pack", null, OPENS, "icon_pack", v -> {
             packBefore = apps.iconPack();
             settingsGallery = 3;
             buildSettingsList(null);
@@ -3450,7 +3553,7 @@ public final class HomeActivity extends Activity {
         List<String[]> out = new ArrayList<>();
         // Your own pictures first, then the living scenes, Cosy Christmas, the older scenes, the plain dark ones.
         for (File f : images(wallpaperDir())) {
-            out.add(new String[]{"file:" + f.getAbsolutePath(), shortName(f.getName())});
+            out.add(new String[]{"file:" + f.getAbsolutePath(), pictureName(f.getName())});
         }
         for (String scene : Scenes.LIVING) {
             String value = "asset:" + scene + "@";
@@ -3518,6 +3621,8 @@ public final class HomeActivity extends Activity {
         final GridLayout grid = thumbGrid();
         final String current = currentWallpaper();
         View toFocus = null;
+        List<ThumbView> later = new ArrayList<>();
+        List<String> laterValues = new ArrayList<>();
         for (int i = 0; i < choices.size(); i++) {
             final String value = choices.get(i)[0];
             final ThumbView thumb = new ThumbView(this, choices.get(i)[1], thumbW);
@@ -3537,8 +3642,16 @@ public final class HomeActivity extends Activity {
                 }
             });
             addThumb(grid, thumb, i, 2);
-            if (!value.equals("none")) loadThumb(thumb, value);
+            if (value.equals("none")) thumb.setPlaceholder(false);
+            else if (value.equals(current)) loadThumb(thumb, value); // the chosen one first
+            else {
+                later.add(thumb);
+                laterValues.add(value);
+            }
         }
+        // Thumbnails are made one at a time, in this order: with many large downloaded pictures
+        // at the top, the chosen wallpaper further down used to wait seconds and looked blank.
+        for (int i = 0; i < later.size(); i++) loadThumb(later.get(i), laterValues.get(i));
         settingsList.addView(grid);
         if (adding && choices.isEmpty()) {
             settingsList.addView(row(-1, "No pictures found", "Put images on a USB stick or in Downloads", "",
@@ -3833,7 +3946,8 @@ public final class HomeActivity extends Activity {
                     return;
                 }
                 getSharedPreferences("home", MODE_PRIVATE).edit()
-                        .putString("wp_credit_" + saved.getName(), item.credit).apply();
+                        .putString("wp_credit_" + saved.getName(), item.credit)
+                        .putString("wp_title_" + saved.getName(), item.title).apply();
                 apps.setWallpaper("file:" + saved.getAbsolutePath());
                 prefs.set("wp_auto", 0);
                 wallpaperBefore = apps.wallpaper();

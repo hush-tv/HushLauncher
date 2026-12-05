@@ -30,7 +30,7 @@ the download link on GitHub.
   moves under it.
 - Corner buttons for network status, VPN status, all apps and settings.
 - Optional app names, greeting, clock (12 or 24 hour, top left or right, three sizes) and local weather.
-- Corner icons can be hidden.
+- Corner buttons can be hidden (Settings → Clock → Corner buttons).
 - Tiles can fade out when the remote is left alone, leaving only the wallpaper and clock.
 
 **Look and feel**
@@ -65,9 +65,9 @@ the download link on GitHub.
 - Shortcuts to the TV's ad-personalisation and usage-data settings.
 
 **Easier to see**
-- Settings → System → **Text size** (Normal, Large, Extra large) enlarges the clock, date,
+- Settings → Easier to see → **Text size** (Normal, Large, Extra large) enlarges the clock, date,
   weather, settings, messages and app names.
-- Settings → System → **High contrast** puts settings and messages on solid black with full-white
+- Settings → Easier to see → **High contrast** puts settings and messages on solid black with full-white
   text, and draws a thicker yellow outline around the selected tile or row.
 
 **Everything else**
@@ -320,7 +320,7 @@ with your device model and Android version.
 ## Weather
 
 Weather is provided by [Open-Meteo](https://open-meteo.com) and is off by default. When you set
-a town (Settings → Clock → Weather town), its name is sent once to find its location. After
+a town (Settings → Weather → Weather town), its name is sent once to find its location. After
 that, Hush sends only that location, rounded to about a kilometre, at most once every 30
 minutes while the home screen is visible. Nothing is sent while weather is switched off.
 
@@ -330,7 +330,7 @@ Hush checks GitHub once a day for a newer version. When there is one, a short no
 and Settings → System → **Updates** shows it; press OK to download and install it. Android asks
 once for permission to let Hush install updates, then shows its own confirmation. Your settings
 are kept. Android only accepts an update signed with the same key, so a tampered file cannot be
-installed. To turn the check off: Settings → System → Check for updates → Off.
+installed. To turn the daily check off: Settings → System → Updates, then press Left or Right.
 
 ## Backup and restore
 
@@ -421,7 +421,7 @@ The first draw after the TV starts makes the graphics driver hold about 50 MB it
 release. Hush clears this by restarting itself once while hidden behind another app, at most
 twice per boot.
 
-Settings → System → Lite mode switches off weather effects, stars, shine, glow, wallpaper blur and
+Settings → Easier to see → Lite mode switches off weather effects, stars, shine, glow, wallpaper blur and
 rotation, uses fast animations and skips drawing panels ahead of time. It starts on by itself on
 low-memory TVs.
 

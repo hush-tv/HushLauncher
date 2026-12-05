@@ -23,6 +23,15 @@ final class Prefs {
     /** The sub-page under Wallpaper → More. */
     static final String MORE_WALLPAPER = "More wallpaper settings";
 
+    /** The page for the selected tile, its sub-page under More, and the page of easier-to-see options. */
+    static final String SELECTED = "Selected app";
+    static final String MORE_SELECTED = "More selected app settings";
+    static final String EASIER = "Easier to see";
+    /** The Highlight row: Glow, Colour glow and Shine in one. */
+    static final String HIGHLIGHT = "highlight";
+    /** Glow, Colour glow and Shine for Highlight Off, Soft and Strong. */
+    private static final int[][] HIGHLIGHTS = {{0, 0, 0}, {1, 1, 1}, {2, 2, 2}};
+
     /** Every setting on the Wallpaper pages, cleared by "Reset wallpaper settings". */
     private static final String[] WALLPAPER_KEYS = {"wp_auto", "sky", "wp_bright", "wp_blur", "online",
             "wp_rotate", "stars", "wp_dim", "night_dim"};
@@ -32,27 +41,28 @@ final class Prefs {
             new Setting("Tiles", "row_pos", "Row position", 2, "Upper", "Middle", "Lower", "Bottom"),
             new Setting("Tiles", "spacing", "Tile spacing", 1, "Tight", "Normal", "Wide"),
             new Setting("Tiles", "corners", "Corners", 1, "Square", "Soft", "Round"),
-            new Setting("Tiles", "finish", "Tile finish", 1, "Flat", "Glass", "Deep"),
-            new Setting("Tiles", "dark_tiles", "Dark tile style", 0, "Off", "On"),
-            new Setting("Tiles", "soften", "Soften bright tiles", 1, "Off", "On"),
+            new Setting("Tiles", "finish", "Tile look", 1, "Flat", "Glass", "Deep"),
+            new Setting("Tiles", "bright_tiles", "Bright tiles", 1, "Keep as they are", "Soften", "Dark style"),
             new Setting("Tiles", "labels", "App names", 0, "Off", "Selected tile only", "Always"),
             new Setting("Tiles", "ambient", "Hide tiles when idle", 0, "Off", "After 1 minute", "After 5 minutes"),
-            new Setting("Selection", "focus", "Selected tile effect", 0, "Outline and zoom", "Zoom only", "Outline only"),
-            new Setting("Selection", "zoom", "Zoom amount", 1, "Subtle", "Normal", "Strong"),
-            new Setting("Selection", "accent", "Outline colour", 0, "White", "Green", "Blue", "Amber", "Red", "Purple", "Match wallpaper"),
-            new Setting("Selection", "glow", "Glow", 1, "Off", "Soft", "Strong"),
-            new Setting("Selection", "colour_glow", "Colour glow", 1, "Off", "Subtle", "Soft", "Strong"),
-            new Setting("Selection", "shine", "Shine", 1, "Off", "Subtle", "Soft", "Strong"),
-            new Setting("Selection", "dim", "Dim other tiles", 1, "Off", "Light", "Strong"),
-            new Setting("Selection", "anim", "Animation speed", 1, "Instant", "Fast", "Smooth"),
-            new Setting("Clock", "clock", "Clock", 2, "Off", "Time", "Time and date"),
+            new Setting(SELECTED, "focus", "Selected tile effect", 0, "Outline and zoom", "Zoom only", "Outline only"),
+            new Setting(SELECTED, "zoom", "Zoom amount", 1, "Subtle", "Normal", "Strong"),
+            new Setting(SELECTED, "accent", "Outline colour", 0, "White", "Green", "Blue", "Amber", "Red", "Purple", "Match wallpaper"),
+            // Not saved itself: sets Glow, Colour glow and Shine together (see setHighlight).
+            new Setting(SELECTED, HIGHLIGHT, "Highlight", 1, "Off", "Soft", "Strong"),
+            new Setting(SELECTED, "dim", "Dim other tiles", 1, "Off", "Light", "Strong"),
+            new Setting(SELECTED, "anim", "Animation speed", 1, "Instant", "Fast", "Smooth"),
+            new Setting(MORE_SELECTED, "glow", "Glow", 1, "Off", "Soft", "Strong"),
+            new Setting(MORE_SELECTED, "colour_glow", "Colour glow", 1, "Off", "Subtle", "Soft", "Strong"),
+            new Setting(MORE_SELECTED, "shine", "Shine", 1, "Off", "Subtle", "Soft", "Strong"),
+            new Setting("Clock", "clock", "Show", 2, "Off", "Time", "Time and date"),
             new Setting("Clock", "clock_size", "Clock size", 1, "Small", "Normal", "Large"),
             new Setting("Clock", "clock_fmt", "Time format", 0, "24-hour", "12-hour"),
-            new Setting("Clock", "status", "Corner icons", 0, "Show", "Hide"),
+            new Setting("Clock", "status", "Corner buttons", 0, "Show", "Hide"),
             new Setting("Clock", "clock_pos", "Clock position", 0, "Top right", "Top left"),
             new Setting("Clock", "greeting", "Greeting", 0, "Off", "On"),
-            new Setting("Clock", "weather", "Weather", 0, "Off", "On"),
-            new Setting("Clock", "temp_unit", "Temperature", 0, "\u00B0C", "\u00B0F"),
+            new Setting("Weather", "weather", "Weather", 0, "Off", "On"),
+            new Setting("Weather", "temp_unit", "Temperature", 0, "\u00B0C", "\u00B0F"),
             new Setting("Wallpaper", "wp_auto", "Change with the time of day", 0, "Off", "On"),
             new Setting("Wallpaper", "sky", "Sky effects", 2, "Off", "Subtle", "Normal"),
             new Setting("Wallpaper", "wp_bright", "Brightness", 1, "Normal", "Softer", "Dim", "Dark", "Darker at night"),
@@ -65,6 +75,9 @@ final class Prefs {
             new Setting("", "stars", "Stars on clear nights", 1, "Off", "On"),
             new Setting("", "wp_dim", "Wallpaper dimming", 1, "None", "Light", "Medium", "Heavy"),
             new Setting("", "night_dim", "Darker at night", 0, "Off", "On"),
+            // Before 1.44, replaced by Bright tiles; read once to fill it in.
+            new Setting("", "dark_tiles", "Dark tile style", 0, "Off", "On"),
+            new Setting("", "soften", "Soften bright tiles", 1, "Off", "On"),
             new Setting("Screensaver", "saver_style", "Shows", 0, "Night scenes", "Current wallpaper",
                     "Your pictures", "Clock on black"),
             new Setting("Screensaver", "saver_every", "Change picture", 1, "Every minute", "Every 5 minutes",
@@ -74,10 +87,11 @@ final class Prefs {
             new Setting("All apps", "down_opens", "Down opens all apps", 0, "Off", "On"),
             new Setting("All apps", "columns", "Columns", 1, "5", "6", "7"),
             new Setting("All apps", "drawer_groups", "Group by type", 1, "Off", "On"),
-            new Setting("System", "auto_update", "Check for updates", 1, "Off", "Once a day"),
-            new Setting("System", "lite", "Lite mode", 0, "Off", "On"),
-            new Setting("System", "text_size", "Text size", 0, "Normal", "Large", "Extra large"),
-            new Setting("System", "contrast", "High contrast", 0, "Off", "On"),
+            // Shown as Left and Right on the Updates row in System.
+            new Setting("", "auto_update", "Daily check for updates", 1, "Off", "Once a day"),
+            new Setting(EASIER, "text_size", "Text size", 0, "Normal", "Large", "Extra large"),
+            new Setting(EASIER, "contrast", "High contrast", 0, "Off", "On"),
+            new Setting(EASIER, "lite", "Lite mode", 0, "Off", "On"),
     };
 
     private static final int[] ACCENTS = {0xFFFFFFFF, 0xFF76B900, 0xFF4C8DFF, 0xFFFFB020, 0xFFFF4D4D, 0xFFA070FF};
@@ -107,6 +121,11 @@ final class Prefs {
 
     int get(Setting s) {
         if ((s.key.equals("wp_bright") || s.key.equals("sky")) && !sp.contains("wp_bright")) migrateWallpaper();
+        if (s.key.equals("bright_tiles") && !sp.contains("bright_tiles")) migrateBrightTiles();
+        if (s.key.equals(HIGHLIGHT)) {
+            int h = highlightMatch();
+            return h >= 0 ? h : Math.min(2, stored(find("glow"))); // a mix of its own steps from the nearest
+        }
         return stored(s);
     }
 
@@ -132,11 +151,40 @@ final class Prefs {
 
     void step(Setting s, int delta) {
         int n = s.options.length;
-        sp.edit().putInt(s.key, ((get(s) + delta) % n + n) % n).apply();
+        set(s, ((get(s) + delta) % n + n) % n);
     }
 
     void set(Setting s, int index) {
-        if (index >= 0 && index < s.options.length) sp.edit().putInt(s.key, index).apply();
+        if (index < 0 || index >= s.options.length) return;
+        if (s.key.equals(HIGHLIGHT)) {
+            int[] h = HIGHLIGHTS[index];
+            sp.edit().putInt("glow", h[0]).putInt("colour_glow", h[1]).putInt("shine", h[2]).apply();
+        } else sp.edit().putInt(s.key, index).apply();
+    }
+
+    /** The words for a setting's current choice; Highlight says "Custom" when set under More. */
+    String label(Setting s) {
+        if (s.key.equals(HIGHLIGHT) && highlightMatch() < 0) return "Custom";
+        return s.options[get(s)];
+    }
+
+    /** Which Highlight choice Glow, Colour glow and Shine add up to, or -1 for none. */
+    private int highlightMatch() {
+        int g = stored(find("glow")), c = stored(find("colour_glow")), sh = stored(find("shine"));
+        for (int i = 0; i < HIGHLIGHTS.length; i++) {
+            if (HIGHLIGHTS[i][0] == g && HIGHLIGHTS[i][1] == c && HIGHLIGHTS[i][2] == sh) return i;
+        }
+        return -1;
+    }
+
+    /**
+     * 1.44 made Dark tile style and Soften bright tiles one row. Dark style wins; otherwise the
+     * old Soften choice carries over, so nobody's tiles change look. Runs once, also after
+     * restoring an older backup.
+     */
+    private void migrateBrightTiles() {
+        int value = stored(find("dark_tiles")) == 1 ? 2 : stored(find("soften")) == 1 ? 1 : 0;
+        sp.edit().putInt("bright_tiles", value).apply();
     }
 
     void set(String key, int index) {
@@ -174,9 +222,10 @@ final class Prefs {
     float cornerFrac() { return new float[]{0f, 0.11f, 0.24f}[get("corners")]; }
     /** 0 = flat artwork, 1 = light glass finish, 2 = stronger. */
     int finish() { return get("finish"); }
-    boolean darkTiles() { return get("dark_tiles") == 1; }
+    boolean darkTiles() { return get("bright_tiles") == 2; }
     int labelMode() { return get("labels"); }
-    boolean softenBright() { return get("soften") == 1; }
+    /** Dark style softens too, as it did with the starting settings before 1.44. */
+    boolean softenBright() { return get("bright_tiles") != 0; }
     boolean outline() { return get("focus") != 1; }
     float zoom() { return get("focus") == 2 ? 1f : new float[]{1.08f, 1.18f, 1.28f}[get("zoom")]; }
     /** A colour taken from the wallpaper on show, for the "Match wallpaper" outline colour. */
