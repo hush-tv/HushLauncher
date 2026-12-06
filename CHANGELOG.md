@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.48
+
+- Automatic updates can install by themselves. Settings → System → Automatic updates is now
+  Off, Tell me or **Install**. With Install, Hush checks once a day, downloads a new version and
+  hands it to Android while the home screen is showing. Android 11 and older ask you to confirm
+  with one press; Android 12 and newer install it without asking once Hush has installed one
+  update itself. If you say no, it waits a day before offering again.
+- If you had chosen "Once a day" it is now "Tell me", which does what it did before. If you never
+  changed it, it starts on Install.
+
 ## 1.47
 
 - No changes to how Hush looks or works. A small release to check that updating from inside Hush

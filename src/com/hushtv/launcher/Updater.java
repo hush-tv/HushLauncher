@@ -30,8 +30,8 @@ import java.util.Arrays;
 
 /**
  * In-app updates from the project's GitHub releases. A check sends one request to GitHub's
- * public API, at most once a day while the home screen is showing, and only if "Check for
- * updates" is on. Installing downloads the release's launcher.apk and hands it to Android's own
+ * public API, at most once a day while the home screen is showing, and only if "Automatic
+ * updates" is not Off. Installing downloads the release's launcher.apk and hands it to Android's own
  * installer, which asks the user to confirm and refuses any file not signed with the same key.
  */
 final class Updater {
@@ -142,6 +142,21 @@ final class Updater {
         return false;
     }
 
+    /**
+     * True when an automatic install may start now: Android already allows Hush to install, and
+     * none has been started in the last day (so saying no to Android's question, or a failed
+     * download, isn't followed by another try every time the home screen shows).
+     */
+    static boolean autoInstallDue(Context ctx) {
+        if (state == 1 || state == 2 || !updateAvailable(ctx)) return false;
+        if (!ctx.getPackageManager().canRequestPackageInstalls()) return false;
+        return System.currentTimeMillis() - sp(ctx).getLong("update_auto_tried", 0) >= DAY;
+    }
+
+    static void autoInstallStarted(Context ctx) {
+        sp(ctx).edit().putLong("update_auto_tried", System.currentTimeMillis()).apply();
+    }
+
     /** The address if it is one of the project's own release downloads, otherwise null. */
     private static String trusted(String url) {
         return url != null && url.startsWith(DOWNLOADS) ? url : null;
@@ -183,6 +198,11 @@ final class Updater {
                 PackageInstaller.SessionParams params =
                         new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
                 params.setAppPackageName(app.getPackageName());
+                // Android 12 and newer install it without asking when Hush installed the copy it
+                // replaces; older versions (and a first update) still show Android's question.
+                if (Build.VERSION.SDK_INT >= 31) {
+                    params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+                }
                 id = pi.createSession(params);
                 try (PackageInstaller.Session session = pi.openSession(id)) {
                     try (InputStream in = new FileInputStream(apk); OutputStream out = session.openWrite("hush.apk", 0, apk.length())) {

@@ -322,7 +322,7 @@ Hush checks GitHub once a day for a newer version. When there is one, a short no
 and Settings → System → **Updates** shows it; press OK to download and install it. Android asks
 once for permission to let Hush install updates, then shows its own confirmation. Your settings
 are kept. Android only accepts an update signed with the same key, so a tampered file cannot be
-installed. To turn the daily check off: Settings → System → **Automatic updates** → Off.
+installed. Settings → System → **Automatic updates** has three choices. **Install** (the starting one) checks once a day, downloads a new version and hands it to Android: on Android 11 and older Android asks you to confirm with one press, and on Android 12 and newer it installs by itself once Hush has installed one update. **Tell me** only shows a message. **Off** never checks.
 
 ## Backup and restore
 

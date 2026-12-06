@@ -1508,7 +1508,15 @@ public final class HomeActivity extends Activity {
         final boolean had = Updater.updateAvailable(this);
         Updater.check(this, false, () -> {
             if (isDestroyed()) return;
-            if (!had && Updater.updateAvailable(this))
+            // Install: fetch it and hand it to Android now, while the home screen is up and nothing
+            // else is open. Android asks once (not at all on Android 12 and newer after the first).
+            boolean quiet = overlay == NONE || (overlay == SETTINGS && "Get started".equals(settingsPage));
+            if (prefs.autoInstall() && quiet && !menuOpen && moving == null
+                    && Updater.autoInstallDue(this)) {
+                Updater.autoInstallStarted(this);
+                notice("Updating Hush to " + Updater.latestVersion + "\u2026");
+                Updater.install(this, this::refreshUpdateRow);
+            } else if (!had && Updater.updateAvailable(this))
                 notice("Hush " + Updater.latestVersion + " is available: Settings \u2192 System \u2192 Updates");
             refreshUpdateRow();
         });
@@ -1718,6 +1726,7 @@ public final class HomeActivity extends Activity {
                 : s.key.equals("sky") ? "Rain, snow and stars that match the weather"
                 : s.key.equals("wp_auto") ? "Dawn, day, dusk and night versions"
                 : s.key.equals("contrast") ? "Black panels, white text, a yellow outline"
+                : s.key.equals("auto_update") ? "Checks once a day. Install fetches it and asks Android to install"
                 : s.key.equals("bright_tiles") ? "Tones down white tiles like YouTube's"
                 : null;
         final LinearLayout r = row(-1, s.title, sub, prefs.label(s), s.key, v -> {

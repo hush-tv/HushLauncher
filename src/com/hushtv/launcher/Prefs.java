@@ -90,7 +90,7 @@ final class Prefs {
             new Setting("All apps", "columns", "Columns", 1, "5", "6", "7"),
             new Setting("All apps", "drawer_groups", "Group by type", 1, "Off", "On"),
             // Shown on System, below the Updates row.
-            new Setting("", "auto_update", "Automatic updates", 1, "Off", "Once a day"),
+            new Setting("", "auto_update", "Automatic updates", 2, "Off", "Tell me", "Install"),
             new Setting(EASIER, "text_size", "Text size", 0, "Normal", "Large", "Extra large"),
             new Setting(EASIER, "contrast", "High contrast", 0, "Off", "On"),
             // Shown on System.
@@ -260,7 +260,9 @@ final class Prefs {
     boolean wallpaperAuto() { return get("wp_auto") == 1; }
     /** Stars on clear nights follow Sky effects: shown whenever it is not Off. */
     boolean stars() { return !lite() && get("sky") != 0; }
-    boolean autoUpdate() { return get("auto_update") == 1; }
+    boolean autoUpdate() { return get("auto_update") != 0; }
+    /** New versions are downloaded and handed to Android's installer without being asked for. */
+    boolean autoInstall() { return get("auto_update") == 2; }
 
     float skyStrength() { return lite() ? 0f : new float[]{0f, 0.55f, 1f}[get("sky")]; }
     /** Brightness is "Darker at night": no dimming by day, Medium at night. */
