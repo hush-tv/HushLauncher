@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.49
+
+- No changes to how Hush looks or works. A small release to check that 1.48 installs an update
+  by itself.
+
 ## 1.48
 
 - Automatic updates can install by themselves. Settings → System → Automatic updates is now
