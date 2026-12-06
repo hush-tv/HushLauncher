@@ -49,6 +49,22 @@ final class Updater {
     static volatile int progress; // download percent
     /** Told when Android reports that an install failed; the home screen sets it while it's open. */
     static volatile Listener failed;
+    /**
+     * Told when Android is about to ask "install this update?". Unlike {@link #failed} it stays
+     * set while that question covers the home screen, which is when the hint has to show.
+     */
+    static volatile Listener asking;
+    /** True from Android asking until it answers; the home screen takes its hint down after that. */
+    static volatile boolean awaitingAnswer;
+    /** Set when the person chose Cancel on Android's question; the home screen says so once. */
+    static volatile boolean declined;
+    /** Told when Android's answer arrives while the home screen is in front (it can come just after). */
+    static volatile Listener answered;
+    /** Set when an update could not be fetched or installed; the home screen says so once. */
+    static volatile boolean failedPending;
+
+    /** Asked just before an automatic update is handed to Android: is this still a good moment? */
+    interface Gate { boolean open(); }
 
     private Updater() {}
 
@@ -164,6 +180,16 @@ final class Updater {
 
     /** Downloads the newest release and hands it to Android's installer. */
     static void install(Context ctx, Listener changed) {
+        install(ctx, changed, null);
+    }
+
+    /**
+     * As {@link #install(Context, Listener)}, for an update nobody asked for: once it is fetched,
+     * {@code gate} is asked whether the home screen is still up with nothing open. If not, the
+     * update is dropped and tried again the next time the home screen shows, so Android's
+     * question never lands on another app or in the middle of something.
+     */
+    static void install(Context ctx, Listener changed, final Gate gate) {
         final Context app = ctx.getApplicationContext();
         final String url = apkUrl;
         if (url == null || state == 2) return;
@@ -195,11 +221,18 @@ final class Updater {
                 }
                 if (total > 0 && done != total) throw new Exception("incomplete download");
                 if (!sameApp(app, apk)) throw new Exception("not signed by the same key");
+                if (gate != null && !gate.open()) {
+                    sp(app).edit().remove("update_auto_tried").apply();
+                    apk.delete();
+                    state = 0;
+                    main.post(changed::changed);
+                    return;
+                }
                 PackageInstaller.SessionParams params =
                         new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
                 params.setAppPackageName(app.getPackageName());
-                // Android 12 and newer install it without asking when Hush installed the copy it
-                // replaces; older versions (and a first update) still show Android's question.
+                // Android 12 and newer install an app's update to itself without asking; if they
+                // decide to ask after all, or on older versions, Android's question is shown.
                 if (Build.VERSION.SDK_INT >= 31) {
                     params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
                 }
@@ -224,6 +257,7 @@ final class Updater {
                 }
                 state = 3;
                 error = "Download failed";
+                failedPending = true;
             }
             apk.delete();
             main.post(changed::changed);
@@ -238,8 +272,16 @@ final class Updater {
         PackageInfo theirs = pm.getPackageArchiveInfo(apk.getPath(), flag);
         if (theirs == null || !ctx.getPackageName().equals(theirs.packageName)) return false;
         PackageInfo ours = pm.getPackageInfo(ctx.getPackageName(), flag);
+        // Only ever forwards: a release whose file is not newer than this copy would otherwise
+        // be installed again every day.
+        if (versionCode(theirs) <= versionCode(ours)) return false;
         Signature[] s = signers(theirs);
         return s != null && s.length > 0 && Arrays.equals(s, signers(ours));
+    }
+
+    @SuppressWarnings("deprecation")
+    private static long versionCode(PackageInfo info) {
+        return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
     }
 
     @SuppressWarnings("deprecation")
@@ -290,11 +332,22 @@ final class Updater {
                 Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
                 if (confirm != null) {
                     confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    try { ctx.startActivity(confirm); } catch (Exception ignored) { }
+                    try {
+                        ctx.startActivity(confirm);
+                        awaitingAnswer = true;
+                        Listener l = asking;
+                        if (l != null) l.changed();
+                    } catch (Exception ignored) { }
                 }
             } else if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {
                 state = 0; // the user said no
+                awaitingAnswer = false;
+                declined = true;
+                Listener l = answered;
+                if (l != null) l.changed();
             } else if (status != PackageInstaller.STATUS_SUCCESS) {
+                awaitingAnswer = false;
+                if (failed == null) failedPending = true; // the home screen isn't in front to be told
                 state = 3;
                 error = "Android didn't install the update";
                 Listener l = failed;

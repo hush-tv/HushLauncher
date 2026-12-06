@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.50
+
+- When Android asks "install this update?", Hush shows a hint above it: "choose INSTALL (press
+  Right, then OK)" on a Shield, "choose Update, not Cancel" where the box is laid out
+  differently. Android's question opens with Cancel selected, so OK alone turned the update
+  down. The hint stays until the question is answered.
+- An automatic update is only handed to Android while the home screen is up with nothing open;
+  otherwise it waits for the next time. If it can't be fetched or installed, Hush says so.
+- Hush only installs a file that is newer than the copy on the TV.
+- If you choose Cancel, Hush says the update wasn't installed and, with Automatic updates on
+  Install, that it will offer it again tomorrow.
+- The Updates row says "1.50 ready" in place of "Version 1.50 ready", which was cut off.
+
 ## 1.49
 
 - No changes to how Hush looks or works. A small release to check that 1.48 installs an update

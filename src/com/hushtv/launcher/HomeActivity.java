@@ -303,6 +303,7 @@ public final class HomeActivity extends Activity {
         // Nothing queued may run against a finished screen.
         View decor = getWindow().getDecorView();
         decor.removeCallbacks(updateCheck);
+        if (Updater.asking == askingUpdate) Updater.asking = null; // not a newer screen's
         row.removeCallbacks(quietReload);
         row.removeCallbacks(goAmbient);
         row.removeCallbacks(slimDown);
@@ -358,6 +359,18 @@ public final class HomeActivity extends Activity {
             notice("The update wasn't installed");
             refreshUpdateRow();
         });
+        // Android's question opens with Cancel selected, so OK alone would turn the update down.
+        // The hint stays up behind the question until this screen is back in front.
+        Updater.asking = askingUpdate;
+        // Back here with the hint still up: the question has gone (answered, or left with Home),
+        // so the hint must not stay and be followed onto the home row.
+        if (noticeSticky && hintWasCovered) {
+            Updater.awaitingAnswer = false;
+            clearStickyNotice();
+        }
+        hintWasCovered = false;
+        Updater.answered = () -> row.post(this::updateAnswered);
+        updateAnswered();
         if (!setupDone() && overlay == NONE && getSharedPreferences("home", MODE_PRIVATE).getBoolean("setup_shown", false)
                 && !isHomeScreen()) {
             getWindow().getDecorView().postDelayed(() -> {
@@ -418,6 +431,8 @@ public final class HomeActivity extends Activity {
         row.removeCallbacks(goAmbient);
         getWindow().getDecorView().removeCallbacks(updateCheck);
         Updater.failed = null;
+        Updater.answered = null;
+        if (noticeSticky) hintWasCovered = true;
         unregisterReceiver(tick);
         if (networkRegistered) {
             networkRegistered = false;
@@ -1469,13 +1484,19 @@ public final class HomeActivity extends Activity {
         String sub, value;
         if (Updater.state == 1) { sub = "Checking\u2026"; value = ""; }
         else if (Updater.state == 2) { sub = "Downloading\u2026 " + Updater.progress + "%"; value = ""; }
-        else if (Updater.updateAvailable(this)) { sub = "Press OK to install"; value = "Version " + Updater.latestVersion + " ready"; }
-        else if (Updater.state == 3) { sub = Updater.error + ". Press OK to try again"; value = "Hush " + now; }
+        else if (Updater.state == 3) {
+            sub = Updater.error + ". Press OK to try again";
+            value = Updater.updateAvailable(this) ? Updater.latestVersion + " ready" : "Hush " + now;
+        }
+        else if (Updater.updateAvailable(this)) { sub = "Press OK to install"; value = Updater.latestVersion + " ready"; }
         else if (Updater.latestVersion == null) { sub = "Hush " + now + " \u00B7 press OK to check now"; value = "Hush " + now; }
         else { sub = "Hush " + now + lastCheckedWords(); value = "Up to date"; }
         return row(-1, "Updates", sub, value, "update", v -> {
             if (Updater.updateAvailable(this)) {
-                if (Updater.ensureAllowed(this)) Updater.install(this, this::refreshUpdateRow);
+                if (Updater.ensureAllowed(this)) Updater.install(this, () -> {
+                    refreshUpdateRow();
+                    updateAnswered();
+                });
                 else notice("Allow Hush to install updates, then press OK again");
             } else Updater.check(this, true, this::refreshUpdateRow);
         });
@@ -1510,12 +1531,13 @@ public final class HomeActivity extends Activity {
             if (isDestroyed()) return;
             // Install: fetch it and hand it to Android now, while the home screen is up and nothing
             // else is open. Android asks once (not at all on Android 12 and newer after the first).
-            boolean quiet = overlay == NONE || (overlay == SETTINGS && "Get started".equals(settingsPage));
-            if (prefs.autoInstall() && quiet && !menuOpen && moving == null
-                    && Updater.autoInstallDue(this)) {
+            if (prefs.autoInstall() && quietForUpdate() && Updater.autoInstallDue(this)) {
                 Updater.autoInstallStarted(this);
                 notice("Updating Hush to " + Updater.latestVersion + "\u2026");
-                Updater.install(this, this::refreshUpdateRow);
+                Updater.install(this, () -> {
+                    refreshUpdateRow();
+                    updateAnswered();
+                }, this::quietForUpdate);
             } else if (!had && Updater.updateAvailable(this))
                 notice("Hush " + Updater.latestVersion + " is available: Settings \u2192 System \u2192 Updates");
             refreshUpdateRow();
@@ -2539,10 +2561,74 @@ public final class HomeActivity extends Activity {
         return bg;
     }
 
+    /** True once Android's question (or anything else) has covered this screen with the hint up. */
+    private boolean hintWasCovered;
+
+    /**
+     * Android's question opens with Cancel selected, so OK alone would turn the update down. The
+     * hint stays up behind the question until this screen is back in front. The Shield's box
+     * (and others on Android 11 and older) has Install on the right; Fire TV and newer Android
+     * lay theirs out differently, so those only name the choice.
+     */
+    private final Updater.Listener askingUpdate = () -> row.post(() -> {
+        if (isDestroyed()) return;
+        hintWasCovered = false;
+        String which = Build.VERSION.SDK_INT >= 31 ? "choose Update, not Cancel"
+                : isFireTv() ? "choose Install, not Cancel"
+                : "choose INSTALL (press Right, then OK)";
+        stickyNotice("Updating Hush to " + Updater.latestVersion + ": " + which);
+    });
+
+    /** True when an update nobody asked for may be handed to Android: home screen up, nothing open. */
+    private boolean quietForUpdate() {
+        boolean idle = overlay == NONE || (overlay == SETTINGS && "Get started".equals(settingsPage));
+        return resumed && idle && !menuOpen && moving == null && !isDestroyed();
+    }
+
+    /** Takes the Install hint down once Android has its answer, and says so if the answer was Cancel. */
+    private void updateAnswered() {
+        if (isDestroyed()) return;
+        if (noticeSticky && !Updater.awaitingAnswer) clearStickyNotice();
+        if (Updater.failedPending) {
+            Updater.failedPending = false;
+            notice("Hush couldn't update itself. Try Settings \u2192 System \u2192 Updates");
+            refreshUpdateRow();
+        }
+        if (Updater.declined) {
+            Updater.declined = false;
+            notice(prefs.autoInstall() ? "Update not installed. Hush will offer it again tomorrow"
+                    : "Update not installed");
+            refreshUpdateRow();
+        }
+    }
+
+    /** True while a message is up that stays until it is taken down (see {@link #stickyNotice}). */
+    private boolean noticeSticky;
+
+    /** A message that stays until {@link #clearStickyNotice}, or until another message replaces it. */
+    private void stickyNotice(final String message) {
+        notice(message);
+        runOnUiThread(() -> {
+            if (isDestroyed() || noticeView == null) return;
+            noticeView.removeCallbacks(hideNotice);
+            noticeSticky = true;
+            // Safety net: never left up for good if Android's answer is somehow missed.
+            noticeView.postDelayed(hideNotice, 5 * 60_000L);
+        });
+    }
+
+    private void clearStickyNotice() {
+        if (!noticeSticky || noticeView == null) return;
+        noticeSticky = false;
+        noticeView.removeCallbacks(hideNotice);
+        noticeView.post(hideNotice);
+    }
+
     /** Shows a short message for a few seconds, then fades it away. */
     private void notice(final String message) {
         runOnUiThread(() -> {
             if (isDestroyed() || noticeView == null) return;
+            noticeSticky = false;
             noticeView.removeCallbacks(hideNotice);
             noticeView.animate().cancel();
             noticeView.setText(message);
