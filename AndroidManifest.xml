@@ -50,7 +50,7 @@
             android:permission="android.permission.DUMP" />
         <activity android:name=".SaverPreview" android:exported="false"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
-        <service android:name=".ClockDream" android:exported="true" android:label="Hush Launcher"
+        <service android:name=".ClockDream" android:exported="true" android:label="Hush"
             android:permission="android.permission.BIND_DREAM_SERVICE">
             <intent-filter>
                 <action android:name="android.service.dreams.DreamService" />

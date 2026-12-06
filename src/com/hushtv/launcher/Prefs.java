@@ -27,6 +27,8 @@ final class Prefs {
     static final String SELECTED = "Selected app";
     static final String MORE_SELECTED = "More selected app settings";
     static final String EASIER = "Easier to see";
+    /** The page for the clock, the corner buttons and the weather (one page since 1.46). */
+    static final String CLOCK = "Clock and weather";
     /** The Highlight row: Glow, Colour glow and Shine in one. */
     static final String HIGHLIGHT = "highlight";
     /** Glow, Colour glow and Shine for Highlight Off, Soft and Strong. */
@@ -42,7 +44,7 @@ final class Prefs {
             new Setting("Tiles", "spacing", "Tile spacing", 1, "Tight", "Normal", "Wide"),
             new Setting("Tiles", "corners", "Corners", 1, "Square", "Soft", "Round"),
             new Setting("Tiles", "finish", "Tile look", 1, "Flat", "Glass", "Deep"),
-            new Setting("Tiles", "bright_tiles", "Bright tiles", 1, "Keep as they are", "Soften", "Dark"),
+            new Setting("Tiles", "bright_tiles", "Bright tiles", 1, "Leave", "Soften", "Dark"),
             new Setting("Tiles", "labels", "App names", 0, "Off", "Selected tile only", "Always"),
             new Setting("Tiles", "ambient", "Hide tiles when idle", 0, "Off", "After 1 minute", "After 5 minutes"),
             new Setting(SELECTED, "focus", "Selected tile effect", 0, "Outline and zoom", "Zoom only", "Outline only"),
@@ -55,14 +57,14 @@ final class Prefs {
             new Setting(MORE_SELECTED, "glow", "Glow", 1, "Off", "Soft", "Strong"),
             new Setting(MORE_SELECTED, "colour_glow", "Colour glow", 1, "Off", "Subtle", "Soft", "Strong"),
             new Setting(MORE_SELECTED, "shine", "Shine", 1, "Off", "Subtle", "Soft", "Strong"),
-            new Setting("Clock", "clock", "Show", 2, "Off", "Time", "Time and date"),
-            new Setting("Clock", "clock_size", "Clock size", 1, "Small", "Normal", "Large"),
-            new Setting("Clock", "clock_fmt", "Time format", 0, "24-hour", "12-hour"),
-            new Setting("Clock", "status", "Corner buttons", 0, "Show", "Hide"),
-            new Setting("Clock", "clock_pos", "Clock position", 0, "Top right", "Top left"),
-            new Setting("Clock", "greeting", "Greeting", 0, "Off", "On"),
-            new Setting("Weather", "weather", "Weather", 0, "Off", "On"),
-            new Setting("Weather", "temp_unit", "Temperature", 0, "\u00B0C", "\u00B0F"),
+            new Setting(CLOCK, "clock", "Clock shows", 2, "Off", "Time", "Time and date"),
+            new Setting(CLOCK, "clock_size", "Clock size", 1, "Small", "Normal", "Large"),
+            new Setting(CLOCK, "clock_fmt", "Time format", 0, "24-hour", "12-hour"),
+            new Setting(CLOCK, "status", "Corner buttons", 0, "On", "Off"),
+            new Setting(CLOCK, "clock_pos", "Clock position", 0, "Top right", "Top left"),
+            new Setting(CLOCK, "greeting", "Greeting", 0, "Off", "On"),
+            new Setting(CLOCK, "weather", "Show weather", 0, "Off", "On"),
+            new Setting(CLOCK, "temp_unit", "Temperature", 0, "\u00B0C", "\u00B0F"),
             new Setting("Wallpaper", "wp_auto", "Change with the time of day", 0, "Off", "On"),
             new Setting("Wallpaper", "sky", "Sky effects", 2, "Off", "Subtle", "Normal"),
             new Setting("Wallpaper", "wp_bright", "Brightness", 1, "Normal", "Softer", "Dim", "Dark", "Darker at night"),
@@ -78,7 +80,7 @@ final class Prefs {
             // Before 1.44, replaced by Bright tiles; read once to fill it in.
             new Setting("", "dark_tiles", "Dark tile style", 0, "Off", "On"),
             new Setting("", "soften", "Soften bright tiles", 1, "Off", "On"),
-            new Setting("Screensaver", "saver_style", "Shows", 0, "Night scenes", "Current wallpaper",
+            new Setting("Screensaver", "saver_style", "Pictures", 0, "Night scenes", "Current wallpaper",
                     "Your pictures", "Clock on black"),
             new Setting("Screensaver", "saver_every", "Change picture", 1, "Every minute", "Every 5 minutes",
                     "Every 15 minutes"),
@@ -91,7 +93,8 @@ final class Prefs {
             new Setting("", "auto_update", "Automatic updates", 1, "Off", "Once a day"),
             new Setting(EASIER, "text_size", "Text size", 0, "Normal", "Large", "Extra large"),
             new Setting(EASIER, "contrast", "High contrast", 0, "Off", "On"),
-            new Setting(EASIER, "lite", "Lite mode", 0, "Off", "On"),
+            // Shown on System.
+            new Setting("", "lite", "Lite mode", 0, "Off", "On"),
     };
 
     private static final int[] ACCENTS = {0xFFFFFFFF, 0xFF76B900, 0xFF4C8DFF, 0xFFFFB020, 0xFFFF4D4D, 0xFFA070FF};

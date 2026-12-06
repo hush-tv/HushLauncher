@@ -337,10 +337,9 @@ final class Apps {
     }
 
     /** On only while a PIN is set too, so a restored backup can never lock anyone out. */
+    /** Kids mode was removed in 1.46: it is never on, so a TV that had it on shows everything again. */
     boolean kidsOn() {
-        boolean on;
-        try { on = prefs.getBoolean(KIDS_ON, false); } catch (ClassCastException e) { on = false; }
-        return on && hasPin();
+        return false;
     }
 
     void setKidsOn(boolean on) { prefs.edit().putBoolean(KIDS_ON, on).apply(); }

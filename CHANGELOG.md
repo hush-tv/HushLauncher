@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.46
+
+Fixes from a 15-person walkthrough of every screen.
+
+- Selected app: while its page is open, a tile on the home row is drawn as selected, so zoom,
+  outline and highlight changes can be seen as you make them.
+- Clock and Weather are one page, **Clock and weather**. Settings has nine pages, not eleven.
+- Kids mode is removed. A TV that had it on shows all its apps again.
+- Lite mode moved to System. Easier to see is just Text size and High contrast.
+- Clearer names: "Clock shows" (was "Show"), "Show weather", screensaver "Pictures" (was
+  "Shows"), Corner buttons On / Off, "Fine-tune" (was "More") on Selected app, Bright tiles
+  "Leave / Soften / Dark". The screensaver is listed as "Hush" in the TV's screensaver list.
+- One-line explanations on Down opens all apps, Group by type, Sky effects, Change with the time of
+  day, High contrast and Bright tiles.
+- Privacy says how blocking works (a filtering DNS service) in a shorter heading, so the first
+  choice is no longer cut off.
+- System: About sits above Reset, Reset says it asks first, and the backup time follows the
+  12 or 24-hour clock.
+- Home screen: the town and high / low line is larger and brighter. Settings hints are larger.
+- Wallpaper names cut to five words no longer end on "at", "and" or "its".
+
 ## 1.45
 
 - Wallpaper gallery: thumbnails are saved on the TV, so after the first visit they show at once.

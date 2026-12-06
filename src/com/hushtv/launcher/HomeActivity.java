@@ -711,8 +711,8 @@ public final class HomeActivity extends Activity {
         weatherText.setPadding((int) (screenW * 0.007f), 0, (int) (screenW * 0.010f), 0);
         weatherWords = text(screenH * 0.024f, 0xF0FFFFFF, "sans-serif");
         weatherWords.setShadowLayer(screenH * 0.010f, 0f, screenH * 0.002f, 0x99000000);
-        weatherRange = text(screenH * 0.018f, 0xA6FFFFFF, "sans-serif-medium");
-        weatherRange.setLetterSpacing(0.14f);
+        weatherRange = text(screenH * 0.021f, 0xD0FFFFFF, "sans-serif-medium");
+        weatherRange.setLetterSpacing(0.08f);
         weatherRange.setShadowLayer(screenH * 0.008f, 0f, screenH * 0.001f, 0xB3000000);
         weatherRange.setPadding(0, (int) (screenH * 0.005f), 0, 0);
         LinearLayout weatherLines = new LinearLayout(this);
@@ -809,8 +809,8 @@ public final class HomeActivity extends Activity {
         if (weatherText != null) {
             weatherText.setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.058f * big);
             weatherWords.setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.024f * ts);
-            weatherRange.setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.018f * ts);
-            weatherRange.setTextColor(hc ? 0xFFFFFFFF : 0xA6FFFFFF);
+            weatherRange.setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.021f * ts);
+            weatherRange.setTextColor(hc ? 0xFFFFFFFF : 0xD0FFFFFF);
             greetView.setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.036f * big);
             for (int i = 0; i < cornerLabels.getChildCount(); i++)
                 ((TextView) cornerLabels.getChildAt(i)).setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.016f * ts);
@@ -967,7 +967,7 @@ public final class HomeActivity extends Activity {
         settingsTitle = text(screenH * 0.046f, 0xFFFFFFFF, "sans-serif-light");
         settingsTitle.setPadding((int) (screenW * 0.010f), 0, 0, 0);
         header.addView(settingsTitle);
-        settingsHint = text(screenH * 0.022f, subColour(), "sans-serif");
+        settingsHint = text(screenH * 0.024f, subColour(), "sans-serif");
         settingsHint.setPadding((int) (screenW * 0.010f), (int) (screenH * 0.010f), 0, (int) (screenH * 0.020f));
         header.addView(settingsHint);
         panel.addView(header);
@@ -1014,16 +1014,14 @@ public final class HomeActivity extends Activity {
 
     /** The settings categories: name, one-line summary, and glyph. */
     private static final Object[][] PAGES = {
-            {"Tiles", "Size, position, corners, finish, icon pack", IconView.TILES},
+            {"Tiles", "Size, position, corners, look, icon pack", IconView.TILES},
             {Prefs.SELECTED, "Zoom, outline, highlight, dimming, animation", IconView.SELECTION},
-            {"Clock", "Clock, greeting and corner buttons", IconView.CLOCK},
-            {"Weather", "Town and units", IconView.CLOUD},
+            {Prefs.CLOCK, "Clock, corner buttons, weather town", IconView.CLOCK},
             {"Wallpaper", "Picture, sky effects and brightness", IconView.IMAGE},
             {"Screensaver", "Pictures, clock, timing and preview", IconView.MOON},
-            {"All apps", "The app drawer", IconView.APPS},
+            {"All apps", "The full list of your apps", IconView.APPS},
             {"Privacy", "Tracker blocking and ad settings", IconView.VPN},
-            {"Kids mode", "Only chosen apps, settings behind a PIN", IconView.KIDS},
-            {"System", "Updates, Android settings, start-up app, backup, reset", IconView.GEAR},
+            {"System", "Updates, start-up app, backup, reset", IconView.GEAR},
     };
 
     /**
@@ -1031,6 +1029,39 @@ public final class HomeActivity extends Activity {
      * choices for {@link #settingsOption}. {@code focusTag} names the row to select afterwards.
      */
     private void buildSettingsList(String focusTag) {
+        buildSettingsRows(focusTag);
+        updateSelectedPreview();
+    }
+
+    /** The tile drawn as selected while the Selected app pages are open, so their changes can be seen. */
+    private TileView previewTile;
+
+    /**
+     * On the Selected app pages nothing on the home row has the selection, so zoom, outline and
+     * glow had nothing to show on. The first tile clear of the panel stands in as selected.
+     */
+    private void updateSelectedPreview() {
+        boolean want = overlay == SETTINGS && settingsPage != null && settingsGallery == 0
+                && (settingsPage.equals(Prefs.SELECTED) || settingsPage.equals(Prefs.MORE_SELECTED));
+        TileView pick = null;
+        if (want) {
+            int[] at = new int[2];
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View child = row.getChildAt(i);
+                if (!(child instanceof TileView)) continue;
+                child.getLocationOnScreen(at);
+                if (at[0] >= 0 && at[0] + child.getWidth() < screenW * (1f - PANEL)) {
+                    pick = (TileView) child;
+                    break;
+                }
+            }
+        }
+        if (previewTile != null && previewTile != pick) previewTile.setHeld(false);
+        previewTile = pick;
+        if (pick != null) pick.setHeld(true);
+    }
+
+    private void buildSettingsRows(String focusTag) {
         settingsList.removeAllViews();
         if (settingsGallery == 3) {
             buildPackBrowser();
@@ -1095,7 +1126,7 @@ public final class HomeActivity extends Activity {
                         settingsPage = "Get started";
                         buildSettingsList(null);
                     }));
-            settingsList.addView(row(IconView.EYE, Prefs.EASIER, "Text size, high contrast and Lite mode", "\u203A",
+            settingsList.addView(row(IconView.EYE, Prefs.EASIER, "Text size and high contrast", "\u203A",
                     Prefs.EASIER, v -> {
                         settingsPage = Prefs.EASIER;
                         buildSettingsList(null);
@@ -1110,7 +1141,7 @@ public final class HomeActivity extends Activity {
             focusTagged(focusTag);
             return;
         }
-        settingsTitle.setText(Prefs.MORE_SELECTED.equals(settingsPage) ? "More" : settingsPage);
+        settingsTitle.setText(Prefs.MORE_SELECTED.equals(settingsPage) ? "Fine-tune" : settingsPage);
         settingsHint.setText(settingsPage.equals("System") ? "Tools for the launcher and the TV."
                 : "OK shows the choices. Left and right step through them.");
         if (settingsPage.equals("Wallpaper")) {
@@ -1124,7 +1155,7 @@ public final class HomeActivity extends Activity {
             if (s.group.equals(settingsPage)) settingsList.addView(settingRow(s));
         }
         if (settingsPage.equals(Prefs.SELECTED)) {
-            settingsList.addView(row(-1, "More", "Glow, colour glow and shine one by one", "\u203A", "sel_more", v -> {
+            settingsList.addView(row(-1, "Fine-tune", "Glow and shine, one at a time", "\u203A", "sel_more", v -> {
                 settingsPage = Prefs.MORE_SELECTED;
                 buildSettingsList(null);
             }));
@@ -1145,8 +1176,8 @@ public final class HomeActivity extends Activity {
                         buildSettingsList("wp_reset");
                     }));
         }
-        if (settingsPage.equals("Weather")) {
-            settingsList.addView(row(-1, "Weather town", "Sent to Open-Meteo to look up its weather",
+        if (settingsPage.equals(Prefs.CLOCK)) {
+            settingsList.addView(row(-1, "Weather town", "Only the town name is sent, to get the forecast",
                     weather.place() == null ? "Not set" : weather.place(), "weather_place",
                     v -> askWeatherPlace()));
         }
@@ -1154,7 +1185,7 @@ public final class HomeActivity extends Activity {
             settingsList.addView(row(-1, "Preview", "See it now. Any button closes it", "\u203A", "saver_preview",
                     v -> startSafely(new Intent(this, SaverPreview.class))));
             settingsList.addView(row(-1, "Use as the TV's screensaver",
-                    "Opens the TV's list. Choose Hush Launcher there", "\u203A", "dream",
+                    "Opens the TV's list. Choose Hush there", "\u203A", "dream",
                     v -> openScreensaverSettings()));
         }
         if (settingsPage.equals("Tiles")) settingsList.addView(iconPackRow());
@@ -1171,9 +1202,10 @@ public final class HomeActivity extends Activity {
         if (settingsPage.equals("System")) {
             settingsList.addView(updateRow());
             settingsList.addView(settingRow(findSetting("auto_update")));
+            settingsList.addView(settingRow(findSetting("lite")));
             settingsList.addView(row(-1, "Android settings", "Network, display, apps and more", "\u203A",
                     "android", v -> startSafely(new Intent(Settings.ACTION_SETTINGS))));
-            settingsList.addView(row(-1, "Hush Home button", "If Home opens the TV's old screen, turn this on in Accessibility",
+            settingsList.addView(row(-1, "Hush Home button", "If Home opens the TV's old screen, press OK and turn this on",
                     redirectEnabled() ? "On" : "Off", "redirect", v -> openAccessibility()));
             if (isFireTv()) {
                 settingsList.addView(row(-1, "Amazon's home screen", "Opens it and leaves it alone for 5 minutes",
@@ -1192,7 +1224,7 @@ public final class HomeActivity extends Activity {
                     }));
             final File backup = Backup.file(this);
             settingsList.addView(row(-1, "Back up settings", backup.isFile()
-                    ? "Last saved " + new SimpleDateFormat("d MMM, HH:mm", Locale.getDefault())
+                    ? "Last saved " + new SimpleDateFormat(prefs.clock12h() ? "d MMM, h:mm a" : "d MMM, HH:mm", Locale.getDefault())
                             .format(new Date(backup.lastModified()))
                     : "Home row, options, wallpaper and icon choices", "", "backup", v -> {
                         try {
@@ -1218,8 +1250,10 @@ public final class HomeActivity extends Activity {
                             buildSettingsList("restore");
                         }));
             }
+            settingsList.addView(row(-1, "About", "Open source \u00B7 github.com/hush-tv/HushLauncher",
+                    "Hush " + Updater.installedVersion(this), "about", null));
             settingsList.addView(row(-1, "Reset launcher settings", resetArmed
-                    ? "Clears every option. Press OK again to go ahead" : "Back to how it started", "",
+                    ? "Clears every Hush setting. Press OK again to go ahead" : "Clears every Hush setting. Asks first", "",
                     "reset", v -> {
                         if (!resetArmed) {
                             resetArmed = true;
@@ -1233,8 +1267,6 @@ public final class HomeActivity extends Activity {
                         applyWallpaper();
                         buildSettingsList("reset");
                     }));
-            settingsList.addView(row(-1, "About", "Open source \u00B7 github.com/hush-tv/HushLauncher",
-                    "Hush " + Updater.installedVersion(this), "about", null));
         }
         if (focusTag != null || !settingsPage.equals("Get started")) focusTagged(focusTag);
     }
@@ -1577,7 +1609,7 @@ public final class HomeActivity extends Activity {
 
     /** Tracker blocking (Private DNS) and a shortcut to the TV's own ad settings. */
     private void buildPrivacyRows() {
-        settingsHint.setText("Blocks most ads and tracking for the whole TV, but not ads inside videos like YouTube's. Hush itself collects nothing.");
+        settingsHint.setText("Uses a filtering DNS service to block most ads and tracking on the whole TV. Not ads inside videos.");
         if (!Privacy.supported()) {
             settingsList.addView(row(-1, "Tracker blocking", "Needs Android 9 or newer", "", "dns0", null));
         } else {
@@ -1680,7 +1712,14 @@ public final class HomeActivity extends Activity {
 
     /** A setting: OK opens its list of choices, left and right step through them in place. */
     private View settingRow(Prefs.Setting s) {
-        String sub = s.key.equals("lite") ? "Turns off moving effects for slower TVs" : null;
+        String sub = s.key.equals("lite") ? "Turns off moving effects for slower TVs"
+                : s.key.equals("down_opens") ? "Press Down on the home row to open all apps"
+                : s.key.equals("drawer_groups") ? "Sorts apps into Watch, Listen, Play, and Apps and tools"
+                : s.key.equals("sky") ? "Rain, snow and stars that match the weather"
+                : s.key.equals("wp_auto") ? "Dawn, day, dusk and night versions"
+                : s.key.equals("contrast") ? "Black panels, white text, a yellow outline"
+                : s.key.equals("bright_tiles") ? "Tones down white tiles like YouTube's"
+                : null;
         final LinearLayout r = row(-1, s.title, sub, prefs.label(s), s.key, v -> {
             settingsOption = s;
             buildSettingsList(null);
@@ -1767,8 +1806,14 @@ public final class HomeActivity extends Activity {
             if (word.isEmpty() || (word.length() == 1 && !Character.isDigit(word.charAt(0)))) continue;
             out.append(kept++ > 0 ? " " : "").append(word);
         }
-        if (out.length() == 0) return "";
-        return Character.toUpperCase(out.charAt(0)) + out.substring(1);
+        // A name cut at the word limit shouldn't end on a joining word ("Grand Canyon South Rim at").
+        String cut = out.toString();
+        while (kept > 1 && cut.matches("(?i).* (at|and|its|of|the|in|on|de|la|le|du|a|an|to|with|from|for|by)$")) {
+            cut = cut.substring(0, cut.lastIndexOf(' '));
+            kept--;
+        }
+        if (cut.isEmpty()) return "";
+        return Character.toUpperCase(cut.charAt(0)) + cut.substring(1);
     }
 
     private TextView pill(String label, View.OnClickListener onClick) {
@@ -1977,6 +2022,7 @@ public final class HomeActivity extends Activity {
             kidsEmpty.setLayoutParams(lp);
         }
         if (overlay == NONE) focusRow();
+        else row.post(this::updateSelectedPreview); // new tiles: the settings preview moves to them
         queueDrawerPrebuild();
     }
 
@@ -2468,7 +2514,7 @@ public final class HomeActivity extends Activity {
                         : name == null ? "Couldn't find a town called " + typed.trim()
                         : "Weather set to " + name);
                 updateCorner();
-                if (overlay == SETTINGS && "Weather".equals(settingsPage) && settingsOption == null) {
+                if (overlay == SETTINGS && Prefs.CLOCK.equals(settingsPage) && settingsOption == null) {
                     buildSettingsList("weather_place");
                 }
             });
@@ -2802,6 +2848,7 @@ public final class HomeActivity extends Activity {
             settingsGallery = 0;
         }
         overlay = which;
+        updateSelectedPreview();
         applyFocusability();
         // The drawer stays up behind the settings panel when settings were opened from it.
         boolean drawerShown = which == DRAWER || (which == SETTINGS && settingsFrom == DRAWER);

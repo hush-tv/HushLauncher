@@ -300,6 +300,10 @@ final class TileView extends View {
     void setHeld(boolean on) {
         if (held == on) return;
         held = on;
+        if (on && !isFocused()) {
+            // Standing in as selected without the selection (the settings preview): grow as if it had it.
+            animate().scaleX(zoom).scaleY(zoom).setStartDelay(0).setDuration(180).start();
+        }
         if (!on && !isFocused()) {
             animate().scaleX(1f).scaleY(1f).setStartDelay(0).setDuration(180).start();
             setTranslationZ(0f);

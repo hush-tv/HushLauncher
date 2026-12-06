@@ -30,7 +30,7 @@ the download link on GitHub.
   moves under it.
 - Corner buttons for network status, VPN status, all apps and settings.
 - Optional app names, greeting, clock (12 or 24 hour, top left or right, three sizes) and local weather.
-- Corner buttons can be hidden (Settings → Clock → Corner buttons).
+- Corner buttons can be hidden (Settings → Clock and weather → Corner buttons).
 - Tiles can fade out when the remote is left alone, leaving only the wallpaper and clock.
 
 **Look and feel**
@@ -240,7 +240,7 @@ blocking. `tools/install.sh <tv-ip>` runs the first four.
 | Menu | All apps |
 | Up / Down in all apps | The tile above or below, even in a shorter row; group titles are skipped |
 | Back | Close the open panel |
-| Previous track, Last channel or red button | Reopen the last app you started from Hush (on the home screen; in kids mode only if it is a kids' app) |
+| Previous track, Last channel or red button | Reopen the last app you started from Hush (on the home screen) |
 
 ## Customisation
 
@@ -261,20 +261,11 @@ image library. Nothing is bundled with Hush and nothing is fetched until you ope
 thumbnail downloads that one picture (up to 25 MB) into `wallpapers/` and sets it. Pictures belong
 to their makers: Commons photos keep their creators' credit and licence, shown under the selected
 one and under Choose wallpaper once set. The first time, Hush asks before going online. Settings →
-Wallpaper → More → Online wallpapers → Off hides it, and it is never shown in kids mode.
+Wallpaper → More → Online wallpapers → Off hides it.
 
 To rename an app, hold OK on its tile and choose Rename; leave the name empty to put its own back.
 To hide an app, hold OK on it in all apps and choose Hide. Hidden apps are listed in
 Settings → All apps → Hidden apps, where OK shows one again.
-
-## Kids mode
-
-Settings → Kids mode shows only the apps you choose on the home row. All apps, tile options and
-other apps can't be opened, and Settings asks for a 4-number PIN (three wrong tries means a
-30-second wait). Press OK on Kids mode: if it isn't set up yet (the row shows "Off — set up"), Hush
-walks you through choosing the apps and then setting the PIN, then turns it on. It never turns on
-with no apps chosen. Turning it off needs the PIN too. The PIN is stored only as a salted hash and is
-never included in backups.
 
 ## Getting back to the normal home screen
 
@@ -321,7 +312,7 @@ with your device model and Android version.
 ## Weather
 
 Weather is provided by [Open-Meteo](https://open-meteo.com) and is off by default. When you set
-a town (Settings → Weather → Weather town), its name is sent once to find its location. After
+a town (Settings → Clock and weather → Weather town), its name is sent once to find its location. After
 that, Hush sends only that location, rounded to about a kilometre, at most once every 30
 minutes while the home screen is visible. Nothing is sent while weather is switched off.
 
@@ -381,7 +372,7 @@ settings are damaged, the TV's previous backup is kept. The broadcast answers `r
 worked and `result=2` when it didn't.
 
 The receiver only accepts broadcasts from adb (it needs Android's DUMP permission), so other apps
-on the TV can't use it. The kids mode PIN is never copied: set it again on each TV.
+on the TV can't use it.
 
 ## Home button on Fire TV and Google TV
 
@@ -422,7 +413,7 @@ The first draw after the TV starts makes the graphics driver hold about 50 MB it
 release. Hush clears this by restarting itself once while hidden behind another app, at most
 twice per boot.
 
-Settings → Easier to see → Lite mode switches off weather effects, stars, shine, glow, wallpaper blur and
+Settings → System → Lite mode switches off weather effects, stars, shine, glow, wallpaper blur and
 rotation, uses fast animations and skips drawing panels ahead of time. It starts on by itself on
 low-memory TVs.
 
