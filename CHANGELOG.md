@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.47
+
+- No changes to how Hush looks or works. A small release to check that updating from inside Hush
+  keeps its permission to install updates.
+
 ## 1.46
 
 Fixes from a 15-person walkthrough of every screen.
