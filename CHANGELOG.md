@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.52
+
+- No changes to how Hush looks or works. A small release to check the hint on Android's install
+  question on a real TV.
+
 ## 1.51
 
 - No changes to how Hush looks or works. A small release so a TV already on 1.50 can show the
