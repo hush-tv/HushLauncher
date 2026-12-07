@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.51
+
+- No changes to how Hush looks or works. A small release so a TV already on 1.50 can show the
+  new hint on Android's install question.
+
 ## 1.50
 
 - When Android asks "install this update?", Hush shows a hint above it: "choose INSTALL (press
