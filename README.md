@@ -80,8 +80,8 @@ the download link on GitHub.
 ## Privacy
 
 **What Hush collects:** Hush itself collects nothing: no account, analytics, crash reporting or
-ads. Two optional features talk to outside services, which see your IP address like any website:
-the daily update check (GitHub, see [Updates](#updates)), which can be switched off, the
+ads. Three optional features talk to outside services, which see your IP address like any website:
+the daily update check (GitHub, see [Updates](#updates)), on by default (it can be switched off), the
 weather (Open-Meteo, see [Weather](#weather)), off by default, and online wallpapers (Wikimedia
 Commons and NASA, see [Customisation](#customisation)), contacted only when you open them, after asking once.
 
@@ -326,10 +326,11 @@ installed. Settings → System → **Automatic updates** has three choices. **In
 
 ## Backup and restore
 
-Settings → System → **Back up settings** saves your options, home row, wallpaper, icon pack,
-tile pictures and start-up app to
+Settings → System → **Back up settings** saves your options, home row, wallpaper choice, icon pack choice,
+tile pictures, app names and hidden apps to
 `/sdcard/Android/data/com.hushtv.launcher/files/backup/launcher-backup.json`.
-**Restore settings** reads it back.
+**Restore settings** reads it back. The start-up app, your own DNS address and the Home button
+setting are not carried over; set them again on each TV.
 
 Android deletes this folder when the app is uninstalled. To keep a copy on a computer:
 
@@ -349,7 +350,7 @@ tools/restore.sh <other-tv-ip> extras/backups/<date>
 ```
 
 `backup.sh` asks Hush to save its settings, then copies `backup/` (the settings file),
-`wallpapers/` and `tiles/` from `/sdcard/Android/data/com.hushtv.launcher/files/` to the computer.
+`wallpapers/`, `tiles/` and `packs/` (icon pack folders) from `/sdcard/Android/data/com.hushtv.launcher/files/` to the computer.
 `restore.sh` pushes those folders back to the same place and asks Hush to apply them. Hush
 restarts once the settings are in. Picture paths are adjusted to the new TV.
 
@@ -385,7 +386,7 @@ built-in home screen appears, so the Home button lands on Hush. It is only told 
 built-in home screen opens and cannot read anything on screen.
 
 **On the TV:** Settings → Accessibility (on Google TV: Settings → System → Accessibility) → open
-**Hush Home button** and turn it on. The Get started guide takes you there.
+**Hush Home button** and turn it on. The Get started guide takes you there (after you press Finish it is under Settings as "Setup guide").
 
 **If it isn't listed** (some Fire TV versions hide it), switch it on from a computer, or let an
 [AI assistant](SETUP_WITH_CLAUDE.md) do it. Any accessibility services you already use stay on:
@@ -429,6 +430,9 @@ Gradle; `build.sh` calls the SDK tools directly.
 This produces `launcher.apk`. Set `KEYSTORE` and `KS_PASS` to sign with your own key. Updates
 only install over a copy signed with the same key.
 
+Pass `--version-code N --version-name X.Y`. A copy signed with your own key cannot take official
+updates, so set Automatic updates to Off.
+
 | File | Purpose |
 |---|---|
 | `HomeActivity.java` | Home screen, input, scrolling, app drawer, settings panel, wallpaper |
@@ -441,8 +445,12 @@ only install over a copy signed with the same key.
 | `ClockDream.java` / `SaverView.java` | Screensaver |
 | `IconPacks.java` | Icon-pack support |
 | `Backup.java` | Backup and restore |
+| `BackupReceiver.java` | Backup, restore and import from a computer over `adb` |
+| `Updater.java` | Update check and in-app install from GitHub releases |
+| `Online.java` | Online wallpapers from Wikimedia Commons and NASA |
+| `Scenes.java` | Living scenes: the wallpaper picture for the time of day |
 | Other `*View.java` | Drawing helpers: glow, icons, thumbnails, screensaver preview |
-| `HomeRedirectService.java` | Fire TV Home button support |
+| `HomeRedirectService.java` | Home button support for Fire TV, Shield and Google TV |
 
 ## Licence
 

@@ -17,8 +17,9 @@ import java.util.Locale;
 
 /**
  * The weather for one chosen town, from the free Open-Meteo service (no account or key).
- * This is the launcher's only use of the internet: the town's name is sent once to look up
- * where it is, and after that only its position, rounded to about a kilometre.
+ * The town's name is sent once to look up where it is, and after that only its position,
+ * rounded to about a kilometre. (The launcher's other uses of the internet are the update
+ * check in Updater and the online wallpapers in Online.)
  */
 final class Weather {
     /** How long a reading is shown before a new one is fetched. */

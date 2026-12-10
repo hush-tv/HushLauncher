@@ -41,6 +41,8 @@ final class TileView extends View {
     private final RectF artRect, ringRect;
     private final float ringRadius;
     private final boolean hasDim, outline;
+    /** High contrast: names of the tiles not selected are drawn as strongly as the selected one's. */
+    private final boolean fullNames;
     private final CharSequence labelText;
     private final boolean pinned;
     /** The colour this tile's picture is mostly made of; white if it has no real colour. */
@@ -88,7 +90,9 @@ final class TileView extends View {
         ringRect = new RectF(inset, inset, artW - inset, artH - inset);
         ringRadius = Math.max(0f, radius - inset);
         hasDim = prefs.dimAlpha() > 0;
-        outline = prefs.outline();
+        // High contrast always shows the ring, whatever Focus style says: it must be plain which tile is chosen.
+        outline = prefs.outline() || prefs.highContrast();
+        fullNames = prefs.highContrast();
         textPaint.setTextSize(Math.max(1f, labelH * 0.42f));
         if (labelH > 0) textPaint.setShadowLayer(labelH * 0.22f, 0f, labelH * 0.03f, 0xB3000000);
         dotR = pinned ? labelH * 0.085f : 0f;
@@ -381,7 +385,7 @@ final class TileView extends View {
         if (focused && outline) c.drawRoundRect(ringRect, ringRadius, ringRadius, ringPaint);
         if (labelMode == 2 || (labelMode == 1 && focused)) {
             textPaint.setTextSize(labelH * 0.42f);
-            textPaint.setAlpha(focused ? 255 : 170);
+            textPaint.setAlpha(focused || fullNames ? 255 : 170);
             float base = artH + labelH * 0.68f;
             if (pinned) {
                 ringPaint.setStyle(Paint.Style.FILL);

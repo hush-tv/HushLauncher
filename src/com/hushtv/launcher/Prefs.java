@@ -64,7 +64,7 @@ final class Prefs {
             new Setting(CLOCK, "clock_pos", "Clock position", 0, "Top right", "Top left"),
             new Setting(CLOCK, "greeting", "Greeting", 0, "Off", "On"),
             new Setting(CLOCK, "weather", "Show weather", 0, "Off", "On"),
-            new Setting(CLOCK, "temp_unit", "Temperature", 0, "\u00B0C", "\u00B0F"),
+            new Setting(CLOCK, "temp_unit", "Temperature unit", 0, "\u00B0C", "\u00B0F"),
             new Setting("Wallpaper", "wp_auto", "Change with the time of day", 0, "Off", "On"),
             new Setting("Wallpaper", "sky", "Sky effects", 2, "Off", "Subtle", "Normal"),
             new Setting("Wallpaper", "wp_bright", "Brightness", 1, "Normal", "Softer", "Dim", "Dark", "Darker at night"),
@@ -80,7 +80,7 @@ final class Prefs {
             // Before 1.44, replaced by Bright tiles; read once to fill it in.
             new Setting("", "dark_tiles", "Dark tile style", 0, "Off", "On"),
             new Setting("", "soften", "Soften bright tiles", 1, "Off", "On"),
-            new Setting("Screensaver", "saver_style", "Pictures", 0, "Night scenes", "Current wallpaper",
+            new Setting("Screensaver", "saver_style", "Shows", 0, "Night scenes", "Current wallpaper",
                     "Your pictures", "Clock on black"),
             new Setting("Screensaver", "saver_every", "Change picture", 1, "Every minute", "Every 5 minutes",
                     "Every 15 minutes"),

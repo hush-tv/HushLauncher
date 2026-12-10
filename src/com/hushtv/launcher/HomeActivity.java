@@ -150,6 +150,29 @@ public final class HomeActivity extends Activity {
     private boolean springRunning;
     private long lastFrameNanos;
     private String lastFocusedPkg;
+    /** The home row's order when a tile was picked up, so Back can put it back; null otherwise. */
+    private List<String> moveBefore;
+    /** The All apps tile that was selected when settings opened over it, to return to. */
+    private String drawerReturnPkg;
+    /** The question (text box or OK/Cancel) on screen, or null: closed when Home is pressed. */
+    private android.app.Dialog askDialog;
+    /** When this screen last came into view, to tell a Home press here from one inside an app. */
+    private long startedAt;
+    /** The wallpaper's own colour at the last wallpaper change; 0 before the first. */
+    private int lastWallpaperAccent;
+    private TextView drawerTitle, drawerHint, drawerPillHush, drawerPillAndroid;
+
+    /**
+     * Opens the Get started guide by itself, shortly after the home screen appears, and only if
+     * the person is still on the plain home screen by then.
+     */
+    private final Runnable showGuide = () -> {
+        if (isDestroyed() || !resumed || overlay != NONE || menuOpen || moving != null
+                || askDialog != null || setupDone()) return;
+        showOverlay(SETTINGS);
+        settingsPage = "Get started";
+        buildSettingsList(null);
+    };
 
     /**
      * Holds the row and lets it be wider than the screen. It has no scrolling of its own:
@@ -278,12 +301,7 @@ public final class HomeActivity extends Activity {
         applyWallpaper();
         if (!setupDone() && !getSharedPreferences("home", MODE_PRIVATE).getBoolean("setup_shown", false)) {
             getSharedPreferences("home", MODE_PRIVATE).edit().putBoolean("setup_shown", true).apply();
-            getWindow().getDecorView().postDelayed(() -> {
-                if (isDestroyed()) return;
-                showOverlay(SETTINGS);
-                settingsPage = "Get started";
-                buildSettingsList(null);
-            }, 900);
+            getWindow().getDecorView().postDelayed(showGuide, 900);
         }
         bootPending = apps.firstRunThisBoot(
                 Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, -1));
@@ -303,6 +321,8 @@ public final class HomeActivity extends Activity {
         // Nothing queued may run against a finished screen.
         View decor = getWindow().getDecorView();
         decor.removeCallbacks(updateCheck);
+        decor.removeCallbacks(showGuide);
+        dismissAsk(); // a question left open would outlive the screen it belongs to
         if (Updater.asking == askingUpdate) Updater.asking = null; // not a newer screen's
         row.removeCallbacks(quietReload);
         row.removeCallbacks(goAmbient);
@@ -373,12 +393,16 @@ public final class HomeActivity extends Activity {
         updateAnswered();
         if (!setupDone() && overlay == NONE && getSharedPreferences("home", MODE_PRIVATE).getBoolean("setup_shown", false)
                 && !isHomeScreen()) {
-            getWindow().getDecorView().postDelayed(() -> {
-                if (isDestroyed() || overlay != NONE) return;
-                showOverlay(SETTINGS);
-                settingsPage = "Get started";
-                buildSettingsList(null);
-            }, 700);
+            getWindow().getDecorView().removeCallbacks(showGuide);
+            getWindow().getDecorView().postDelayed(showGuide, 700);
+        }
+        // Back from Android's settings with the guide open: step 1 may be done now, so draw the
+        // steps again. The selection stays where it was, except on step 1, which picks the next.
+        if (overlay == SETTINGS && "Get started".equals(settingsPage) && settingsOption == null
+                && settingsGallery == 0 && !settingsBootPick && settingsAppPick == 0 && askDialog == null) {
+            View on = settingsList.getFocusedChild();
+            Object tag = on == null ? null : on.getTag();
+            buildSettingsList(tag instanceof String && !"setup_home".equals(tag) ? (String) tag : null);
         }
         IntentFilter time = new IntentFilter(Intent.ACTION_TIME_TICK);
         time.addAction(Intent.ACTION_TIME_CHANGED);
@@ -430,6 +454,7 @@ public final class HomeActivity extends Activity {
         updateStars();
         row.removeCallbacks(goAmbient);
         getWindow().getDecorView().removeCallbacks(updateCheck);
+        getWindow().getDecorView().removeCallbacks(showGuide);
         Updater.failed = null;
         Updater.answered = null;
         if (noticeSticky) hintWasCovered = true;
@@ -453,12 +478,12 @@ public final class HomeActivity extends Activity {
      * for itself afterwards that it will not give back. A later start reuses the saved programs
      * and never pays that. So once the launcher is out of sight behind another app, and only if
      * it is carrying that extra weight, it ends its own process; the next press of Home starts
-     * it fresh and light. At most twice per start of the TV, and never on Fire TV, where the
-     * Home redirect lives in this process.
+     * it fresh and light. At most twice per start of the TV, and never on Fire TV or while the
+     * Hush Home button is switched on (on any TV), since the Home redirect lives in this process.
      */
     private boolean started;
     private final Runnable slimDown = () -> {
-        if (started || isFireTv() || ClockDream.running || SaverPreview.showing) return;
+        if (started || isFireTv() || redirectEnabled() || ClockDream.running || SaverPreview.showing) return;
         if (android.os.SystemClock.elapsedRealtime() - PROCESS_STARTED < 45_000) return;
         if (android.os.Debug.getNativeHeapAllocatedSize() < 60L * 1024 * 1024) return;
         int boot = Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, -1);
@@ -470,6 +495,7 @@ public final class HomeActivity extends Activity {
     protected void onStart() {
         super.onStart();
         started = true;
+        startedAt = android.os.SystemClock.uptimeMillis();
         row.removeCallbacks(slimDown);
     }
 
@@ -494,15 +520,24 @@ public final class HomeActivity extends Activity {
         THUMBS.evictAll();
     }
 
-    /** Pressing Home while already here closes any panel and returns to the first tile. */
+    /**
+     * Pressing Home closes any panel, menu or question. Pressed on the plain home screen it also
+     * returns to the first tile; pressed inside another app, or with something open here, the
+     * row keeps its place.
+     */
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        // Android 9 and older pause this screen just before handing over the Home press, so
+        // "resumed" alone would miss it there: having been in view for a while counts as well.
+        boolean inFront = resumed || (started && android.os.SystemClock.uptimeMillis() - startedAt > 1000);
+        boolean plainHome = inFront && overlay == NONE && !menuOpen && moving == null && askDialog == null;
+        dismissAsk();
         closeMenu(false);
         if (moving != null) endMove();
         showOverlay(NONE);
-        lastFocusedPkg = null;
+        if (plainHome) lastFocusedPkg = null;
         focusRow();
         if (applyIntentConfig(intent)) {
             applyLayoutSettings();
@@ -683,7 +718,7 @@ public final class HomeActivity extends Activity {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(icon, icon);
             lp.rightMargin = gap;
             iconBox.addView(corner[i], lp);
-            TextView label = text(screenH * 0.016f, 0x80FFFFFF, "sans-serif-medium");
+            TextView label = text(screenH * 0.020f, 0xB3FFFFFF, "sans-serif-medium");
             label.setText(cornerNames[i]);
             label.setGravity(Gravity.CENTER_HORIZONTAL);
             label.setSingleLine(true);
@@ -773,7 +808,7 @@ public final class HomeActivity extends Activity {
         root.addView(buildMenu(), match());
 
         moveHint = text(screenH * 0.024f, 0xE6FFFFFF, "sans-serif-medium");
-        moveHint.setText("Left and right move the tile.  OK puts it down.");
+        moveHint.setText("Left or right to move.  OK to keep.  Back to undo.");
         GradientDrawable hintBg = new GradientDrawable();
         hintBg.setCornerRadius(screenH);
         hintBg.setColor(0xCC12151A);
@@ -814,7 +849,7 @@ public final class HomeActivity extends Activity {
 
     /** Subtitle colour: dimmed normally, full white with High contrast. */
     private int subColour() {
-        return prefs.highContrast() ? 0xFFFFFFFF : 0x99FFFFFF;
+        return prefs.highContrast() ? 0xFFFFFFFF : 0xB3FFFFFF;
     }
 
     /** Applies Text size and High contrast to the words and panels that stay on screen. */
@@ -827,8 +862,9 @@ public final class HomeActivity extends Activity {
             weatherRange.setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.021f * ts);
             weatherRange.setTextColor(hc ? 0xFFFFFFFF : 0xD0FFFFFF);
             greetView.setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.036f * big);
+            dateView.setTextColor(hc ? 0xFFFFFFFF : 0xBFFFFFFF);
             for (int i = 0; i < cornerLabels.getChildCount(); i++)
-                ((TextView) cornerLabels.getChildAt(i)).setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.016f * ts);
+                ((TextView) cornerLabels.getChildAt(i)).setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.020f * ts);
             // The corner buttons grow with Text size too: at Normal they stay as they were.
             int icon = (int) (screenH * 0.046f * Math.min(1.3f, ts));
             if (iconBox.getChildAt(0).getLayoutParams().width != icon) {
@@ -840,8 +876,19 @@ public final class HomeActivity extends Activity {
                     lp.height = icon;
                     button.setLayoutParams(lp);
                 }
-                updateCornerLabels();
             }
+            updateCornerLabels(); // the names' size may have changed, and with it the room they need
+        }
+        // The All apps screen is built once, so its fixed words are resized here. Its group
+        // headings are drawn again with the grid the next time it is shown.
+        if (drawerTitle != null) {
+            drawerTitle.setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.040f * big);
+            drawerCount.setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.018f * ts);
+            drawerCount.setTextColor(hc ? 0xFFFFFFFF : 0xB3FFFFFF);
+            drawerHint.setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.020f * ts);
+            drawerHint.setTextColor(hc ? 0xFFFFFFFF : 0xB3FFFFFF);
+            drawerPillHush.setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.022f * ts);
+            drawerPillAndroid.setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.022f * ts);
         }
         if (noticeView != null) {
             noticeView.setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.025f * ts);
@@ -929,7 +976,11 @@ public final class HomeActivity extends Activity {
             if (generation != rowGeneration) return; // a newer change is already queued
             final List<TileView> tiles = makeRowTiles(from);
             runOnUiThread(() -> {
-                if (generation == rowGeneration && !isDestroyed()) buildRow(tiles);
+                if (generation != rowGeneration || isDestroyed()) return;
+                // The apps may have been read again while these tiles were being drawn: then
+                // they show a list that has been thrown away, so make them from the new one.
+                if (from == all) buildRow(tiles);
+                else buildRow();
             });
         });
     }
@@ -946,21 +997,27 @@ public final class HomeActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
+        // Sizes and the dimmer colours here are set again by applyTextStyle, for Text size and
+        // High contrast.
         TextView title = text(screenH * 0.040f, 0xFFFFFFFF, "sans-serif-light");
         title.setText("All apps");
+        drawerTitle = title;
         header.addView(title);
-        drawerCount = text(screenH * 0.018f, 0x99FFFFFF, "sans-serif-medium");
+        drawerCount = text(screenH * 0.018f, 0xB3FFFFFF, "sans-serif-medium");
         drawerCount.setLetterSpacing(0.12f);
         drawerCount.setAllCaps(true);
         drawerCount.setPadding((int) (screenW * 0.014f), (int) (screenH * 0.010f), 0, 0);
         header.addView(drawerCount, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        header.addView(pill("Launcher settings", v -> showOverlay(SETTINGS)));
-        header.addView(pill("Android settings", v -> startSafely(new Intent(Settings.ACTION_SETTINGS))));
+        drawerPillHush = pill("Launcher settings", v -> showOverlay(SETTINGS));
+        drawerPillAndroid = pill("Android settings", v -> startSafely(new Intent(Settings.ACTION_SETTINGS)));
+        header.addView(drawerPillHush);
+        header.addView(drawerPillAndroid);
         column.addView(header);
 
-        TextView hint = text(screenH * 0.020f, 0x80FFFFFF, "sans-serif");
+        TextView hint = text(screenH * 0.020f, 0xB3FFFFFF, "sans-serif");
         hint.setText("Hold OK on an app to add it to the home row, remove it, or change its picture.");
         hint.setPadding(0, (int) (screenH * 0.008f), 0, (int) (screenH * 0.035f));
+        drawerHint = hint;
         column.addView(hint);
 
         drawerGrid = new GridLayout(this);
@@ -1046,7 +1103,7 @@ public final class HomeActivity extends Activity {
             {Prefs.SELECTED, "Zoom, outline, highlight, dimming, animation", IconView.SELECTION},
             {Prefs.CLOCK, "Clock, corner buttons, weather town", IconView.CLOCK},
             {"Wallpaper", "Picture, sky effects and brightness", IconView.IMAGE},
-            {"Screensaver", "Pictures, clock, timing and preview", IconView.MOON},
+            {"Screensaver", "What it shows, clock, timing and preview", IconView.MOON},
             {"All apps", "The full list of your apps", IconView.APPS},
             {"Privacy", "Tracker blocking and ad settings", IconView.VPN},
             {"System", "Updates, start-up app, backup, reset", IconView.GEAR},
@@ -1149,7 +1206,10 @@ public final class HomeActivity extends Activity {
         if (settingsPage == null) {
             settingsTitle.setText("Settings");
             settingsHint.setText("Changes show on the home screen as you make them.");
-            if (!setupDone()) settingsList.addView(row(IconView.APPS, "Get started", "A few quick steps to make Hush yours",
+            // Always here, so the guide can be found again after Finish; only its name changes.
+            final boolean guideDone = setupDone();
+            settingsList.addView(row(IconView.APPS, guideDone ? "Setup guide" : "Get started",
+                    guideDone ? "The first-time steps, to run again" : "A few quick steps to make Hush yours",
                     "\u203A", "Get started", v -> {
                         settingsPage = "Get started";
                         buildSettingsList(null);
@@ -1169,7 +1229,8 @@ public final class HomeActivity extends Activity {
             focusTagged(focusTag);
             return;
         }
-        settingsTitle.setText(Prefs.MORE_SELECTED.equals(settingsPage) ? "Fine-tune" : settingsPage);
+        settingsTitle.setText(Prefs.MORE_SELECTED.equals(settingsPage) ? "Fine-tune"
+                : settingsPage.equals("Get started") && setupDone() ? "Setup guide" : settingsPage);
         settingsHint.setText(settingsPage.equals("System") ? "Tools for the launcher and the TV."
                 : "OK shows the choices. Left and right step through them.");
         if (settingsPage.equals("Wallpaper")) {
@@ -1205,7 +1266,7 @@ public final class HomeActivity extends Activity {
                     }));
         }
         if (settingsPage.equals(Prefs.CLOCK)) {
-            settingsList.addView(row(-1, "Weather town", "Only the town name is sent, to get the forecast",
+            settingsList.addView(row(-1, "Weather town", "Only the town and its rough location are sent, to get the forecast",
                     weather.place() == null ? "Not set" : weather.place(), "weather_place",
                     v -> askWeatherPlace()));
         }
@@ -1220,8 +1281,12 @@ public final class HomeActivity extends Activity {
         if (settingsPage.equals("Privacy")) buildPrivacyRows();
         if (settingsPage.equals("Kids mode")) buildKidsRows();
         if (settingsPage.equals("All apps")) {
+            // Only hidden apps that are still installed: the same ones the list behind this row shows.
+            int hiddenCount = 0;
+            List<String> hidden = apps.hiddenApps();
+            for (Apps.App app : all) if (app.component != null && hidden.contains(app.pkg)) hiddenCount++;
             settingsList.addView(row(-1, "Hidden apps", "Select one to show it again",
-                    apps.hiddenApps().size() + OPENS, "hidden", v -> {
+                    hiddenCount + OPENS, "hidden", v -> {
                         settingsAppPick = 2;
                         buildSettingsList(null);
                     }));
@@ -1281,7 +1346,9 @@ public final class HomeActivity extends Activity {
             settingsList.addView(row(-1, "About", "Open source \u00B7 github.com/hush-tv/HushLauncher",
                     "Hush " + Updater.installedVersion(this), "about", null));
             settingsList.addView(row(-1, "Reset launcher settings", resetArmed
-                    ? "Clears every Hush setting. Press OK again to go ahead" : "Clears every Hush setting. Asks first", "",
+                    ? "Puts every option back to how it started. Your home row, pictures and names stay."
+                            + " Press OK again to go ahead"
+                    : "Puts every option back to how it started. Your home row, pictures and names stay. Asks first", "",
                     "reset", v -> {
                         if (!resetArmed) {
                             resetArmed = true;
@@ -1347,6 +1414,15 @@ public final class HomeActivity extends Activity {
         // each name fits under its own button without running into the next one.
         int icon = iconBox.getChildAt(0).getLayoutParams().width;
         int gap = on ? (int) (icon * 1.15f) : (int) (screenW * 0.006f);
+        if (on) {
+            // Never less room than the longest name needs, at any Text size.
+            float widest = 0f;
+            for (int i = 0; i < cornerLabels.getChildCount(); i++) {
+                TextView label = (TextView) cornerLabels.getChildAt(i);
+                widest = Math.max(widest, label.getPaint().measureText(label.getText().toString()));
+            }
+            gap = Math.max(gap, (int) Math.ceil(widest + screenH * 0.010f) - icon);
+        }
         for (int i = 0; i < cornerLabels.getChildCount(); i++) {
             View button = iconBox.getChildAt(i);
             LinearLayout.LayoutParams blp = (LinearLayout.LayoutParams) button.getLayoutParams();
@@ -1359,7 +1435,7 @@ public final class HomeActivity extends Activity {
             llp.leftMargin = i == 0 ? -gap / 2 : 0; // centre each name under its button
             llp.rightMargin = 0;
             cornerLabels.getChildAt(i).setLayoutParams(llp);
-            ((TextView) cornerLabels.getChildAt(i)).setTextColor(button == focused ? 0xFFFFFFFF : 0x80FFFFFF);
+            ((TextView) cornerLabels.getChildAt(i)).setTextColor(button == focused ? 0xFFFFFFFF : 0xB3FFFFFF);
             cornerLabels.getChildAt(i).setVisibility(button.getVisibility() == View.GONE ? View.GONE : View.VISIBLE);
         }
         cornerLabels.animate().alpha(on ? 1f : 0f).setDuration(on ? 140 : 90).start();
@@ -1424,7 +1500,7 @@ public final class HomeActivity extends Activity {
         name.setText(title);
         words.addView(name);
         if (sub != null) {
-            TextView second = text(screenH * 0.021f * ts, subColour(), "sans-serif");
+            TextView second = text(screenH * 0.023f * ts, subColour(), "sans-serif");
             second.setText(sub);
             second.setPadding(0, (int) (screenH * 0.006f), 0, 0);
             words.addView(second);
@@ -1442,10 +1518,13 @@ public final class HomeActivity extends Activity {
         } else if (OPENS.equals(value)) value = "\u203A";
         right.setText(value);
         // A long value (say a downloaded picture's name) must not squeeze the title to nothing:
-        // keep it to one line and at most about two-fifths of the row, cut off with "…".
-        right.setSingleLine(true);
+        // keep it to two lines and at most about two-fifths of the row, cut off with "…". Larger
+        // text gets a little more width, so everyday values ("Every 30 minutes") still fit.
+        right.setSingleLine(false);
+        right.setMaxLines(2);
+        right.setGravity(Gravity.END);
         right.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        right.setMaxWidth((int) (screenW * 0.13f));
+        right.setMaxWidth((int) (screenW * (ts > 1f ? 0.16f : 0.13f)));
         right.setPadding((int) (screenW * 0.008f), 0, 0, 0);
         right.setId(android.R.id.text2);
         r.addView(right);
@@ -1600,7 +1679,8 @@ public final class HomeActivity extends Activity {
 
     /** First-run guide: each step opens the place where it is done. */
     private void buildSetupRows() {
-        settingsHint.setText("Step 1 matters most; the rest are optional. To see this guide again: Settings \u2192 Get started.");
+        settingsHint.setText("Step 1 matters most; the rest are optional. To see this guide again: Settings \u2192 "
+                + (setupDone() ? "Setup guide." : "Get started."));
         boolean home = isHomeScreen();
         final boolean tried = getSharedPreferences("home", MODE_PRIVATE).getBoolean("home_setting_tried", false);
         Intent pickHome = new Intent(Settings.ACTION_HOME_SETTINGS);
@@ -1640,10 +1720,11 @@ public final class HomeActivity extends Activity {
                     askWeatherPlace();
                 }));
         settingsList.addView(row(-1, "5. Privacy", "Tracker blocking and ad settings", "\u203A", "setup_privacy", v -> {
+            guideReturn = true;
             settingsPage = "Privacy";
             buildSettingsList(null);
         }));
-        settingsList.addView(row(-1, "Finish", "Hide this guide", "", "setup_done", v -> {
+        settingsList.addView(row(-1, "Finish", "Stops this guide opening by itself", "", "setup_done", v -> {
             getSharedPreferences("home", MODE_PRIVATE).edit().putBoolean("setup_done", true).apply();
             showOverlay(NONE);
         }));
@@ -1749,21 +1830,36 @@ public final class HomeActivity extends Activity {
         // Bigger tiles than the artwork was loaded for: load it again at the new size.
         if (neededArtWidth() > apps.artWidth()) loadApps(false);
         // The settings rows themselves change size or colour: draw them again.
-        if ((s.key.equals("text_size") || s.key.equals("contrast")) && overlay == SETTINGS && settingsOption == null)
+        // (Selected tile effect too: "Outline only" changes the line under Zoom amount.)
+        if ((s.key.equals("text_size") || s.key.equals("contrast") || s.key.equals("focus"))
+                && overlay == SETTINGS && settingsOption == null && settingsGallery == 0)
             buildSettingsList(s.key);
+    }
+
+    /** The line under a setting's name, or null: what it does, or why it has no effect just now. */
+    private String settingSub(Prefs.Setting s) {
+        String k = s.key;
+        if (prefs.lite() && (k.equals(Prefs.HIGHLIGHT) || k.equals("glow") || k.equals("colour_glow")
+                || k.equals("shine") || k.equals("sky") || k.equals("wp_blur") || k.equals("wp_rotate")))
+            return "Off while Lite mode is on (Settings → System)";
+        if (k.equals("accent") && prefs.highContrast()) return "Yellow while High contrast is on";
+        if (k.equals("zoom") && prefs.get(findSetting("focus")) == 2) return "Not used with Outline only";
+        return k.equals("lite") ? "For slower TVs: turns off glow, shine, sky effects and blur"
+                : k.equals("down_opens") ? "Press Down on the home row to open all apps"
+                : k.equals("drawer_groups") ? "Sorts apps into Watch, Listen, Play, and Apps and tools"
+                : k.equals("sky") ? "Rain, snow and stars that match the weather"
+                : k.equals("wp_auto") ? "Shows a built-in scene that changes from dawn to night, in place of your picture"
+                : k.equals("status") ? "The buttons beside the clock. When off, press Up for all apps; Settings is at the top there"
+                : k.equals("saver_every") ? "For Night scenes and Your pictures"
+                : k.equals("contrast") ? "Black panels, white text, a yellow outline"
+                : k.equals("auto_update") ? "Checks once a day. Install fetches it and asks Android to install"
+                : k.equals("bright_tiles") ? "Tones down white tiles like YouTube's"
+                : null;
     }
 
     /** A setting: OK opens its list of choices, left and right step through them in place. */
     private View settingRow(Prefs.Setting s) {
-        String sub = s.key.equals("lite") ? "Turns off moving effects for slower TVs"
-                : s.key.equals("down_opens") ? "Press Down on the home row to open all apps"
-                : s.key.equals("drawer_groups") ? "Sorts apps into Watch, Listen, Play, and Apps and tools"
-                : s.key.equals("sky") ? "Rain, snow and stars that match the weather"
-                : s.key.equals("wp_auto") ? "Dawn, day, dusk and night versions"
-                : s.key.equals("contrast") ? "Black panels, white text, a yellow outline"
-                : s.key.equals("auto_update") ? "Checks once a day. Install fetches it and asks Android to install"
-                : s.key.equals("bright_tiles") ? "Tones down white tiles like YouTube's"
-                : null;
+        String sub = settingSub(s);
         final LinearLayout r = row(-1, s.title, sub, prefs.label(s), s.key, v -> {
             settingsOption = s;
             buildSettingsList(null);
@@ -1929,11 +2025,24 @@ public final class HomeActivity extends Activity {
             runOnUiThread(() -> {
                 if (generation != loadGeneration || isDestroyed()) return;
                 all = loaded;
+                // Asked before the row is rebuilt: taking the selected tile away hands the
+                // selection to a corner button for a moment, which must not be mistaken for
+                // the person having gone up there.
+                // With no tiles yet (first load) Android itself parks the selection on a corner
+                // button; that is not the person's choice either.
+                final boolean onCorner = iconBox.hasFocus() && row.getChildCount() > 0;
                 buildRow(tiles);
                 if (overlay == NONE && entrance) row.post(HomeActivity.this::playEntrance);
                 else releaseHeldWallpaper(false);
-                if (overlay == DRAWER) buildDrawerGrid();
-                else if (overlay == NONE) focusRow();
+                if (overlay == DRAWER) {
+                    final boolean wasEmpty = drawerGrid.getChildCount() == 0;
+                    buildDrawerGrid();
+                    // All apps opened before the first load finished had no tile to select.
+                    drawerGrid.post(() -> {
+                        if (overlay == DRAWER && !menuOpen && drawerGrid.getFocusedChild() == null
+                                && (wasEmpty || !drawer.hasFocus())) focusFirst(drawerGrid);
+                    });
+                } else if (overlay == NONE && !onCorner) focusRow();
             });
         });
     }
@@ -2048,6 +2157,11 @@ public final class HomeActivity extends Activity {
 
     private void buildRow(List<TileView> tiles) {
         drawerDirty = true; // whatever changed the row (apps, packs, settings) changes the drawer too
+        // Someone on the corner buttons stays there when the row is rebuilt behind them (say an
+        // app was installed). Asked before the tiles go: removing the selected tile hands the
+        // selection to a corner button for a moment, until focusRow takes it back.
+        // Not while a tile is being moved, and not before the first tiles exist.
+        final boolean onCorner = iconBox.hasFocus() && moving == null && row.getChildCount() > 0;
         row.removeAllViews();
         int gap = (int) (screenW * prefs.gapFrac());
         for (TileView tile : tiles) {
@@ -2065,8 +2179,9 @@ public final class HomeActivity extends Activity {
             lp.topMargin = (int) (screenH * prefs.rowTopFrac());
             kidsEmpty.setLayoutParams(lp);
         }
-        if (overlay == NONE) focusRow();
-        else row.post(this::updateSelectedPreview); // new tiles: the settings preview moves to them
+        if (overlay == NONE) {
+            if (!onCorner) focusRow();
+        } else row.post(this::updateSelectedPreview); // new tiles: the settings preview moves to them
         queueDrawerPrebuild();
     }
 
@@ -2190,6 +2305,7 @@ public final class HomeActivity extends Activity {
 
     private void glideTo(TileView tile) {
         int index = row.indexOfChild(tile);
+        if (index < 0) return; // the row was rebuilt since this was asked for: the tile has gone
         // Whole pixels: a tile resting on a fraction of a pixel is drawn blurred.
         float room = TileView.sweeping ? 0f : Math.round((prefs.zoom() - 1f) * tile.getWidth());
         int ms = TileView.sweeping ? 0 : prefs.animMillis();
@@ -2376,10 +2492,10 @@ public final class HomeActivity extends Activity {
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(Math.max(3, (int) (screenH * 0.006f)), barH);
             blp.rightMargin = (int) (screenH * 0.014f);
             heading.addView(bar, blp);
-            TextView title = text(screenH * 0.042f, 0xF2FFFFFF, "sans-serif-medium");
+            TextView title = text(screenH * 0.042f * bigTextScale(), 0xF2FFFFFF, "sans-serif-medium");
             title.setText(names.get(group));
             heading.addView(title);
-            TextView count = text(screenH * 0.030f, 0x80FFFFFF, "sans-serif");
+            TextView count = text(screenH * 0.030f * bigTextScale(), subColour(), "sans-serif");
             count.setText(String.valueOf(list.size()));
             count.setPadding((int) (screenH * 0.014f), 0, 0, 0);
             heading.addView(count);
@@ -2685,10 +2801,10 @@ public final class HomeActivity extends Activity {
         card.setBackground(cardBackground(screenH * 0.030f));
         card.setElevation(screenH * 0.03f);
 
-        TextView title = text(screenH * 0.038f, 0xFFFFFFFF, "sans-serif-light");
+        TextView title = text(screenH * 0.038f * bigTextScale(), 0xFFFFFFFF, "sans-serif-light");
         title.setText(heading);
         card.addView(title);
-        TextView hint = text(screenH * 0.021f, 0x99FFFFFF, "sans-serif");
+        TextView hint = text(screenH * 0.021f * prefs.textScale(), subColour(), "sans-serif");
         hint.setText(help);
         hint.setPadding(0, (int) (screenH * 0.008f), 0, (int) (screenH * 0.024f));
         card.addView(hint);
@@ -2698,7 +2814,7 @@ public final class HomeActivity extends Activity {
         box.setHint(boxHint);
         box.setHintTextColor(0x66FFFFFF);
         box.setTextColor(0xFFFFFFFF);
-        box.setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.032f);
+        box.setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.032f * prefs.textScale());
         box.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         box.setInputType(inputType);
         if (maxLength > 0) box.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(maxLength)});
@@ -2740,9 +2856,43 @@ public final class HomeActivity extends Activity {
         if (settingsPanel != null) settingsPanel.setAlpha(0f);
         dialog.setOnDismissListener(d -> {
             if (settingsPanel != null) settingsPanel.setAlpha(1f);
+            askClosed(dialog);
         });
+        dismissAsk(); // never two questions at once
+        askDialog = dialog;
         dialog.show();
         box.requestFocus();
+    }
+
+    /** Closes the question on screen, if any, without answering it. */
+    private void dismissAsk() {
+        android.app.Dialog open = askDialog;
+        askDialog = null;
+        if (open != null && open.isShowing()) open.dismiss();
+    }
+
+    /**
+     * A question has closed. Android reports this a moment later, by when the next question of
+     * a pair (a new PIN, typed twice) may already be up, so only the one that closed is let go.
+     * A question asked from a tile's menu leaves nothing selected behind it: select the tile.
+     */
+    private void askClosed(android.app.Dialog closed) {
+        if (askDialog == closed) askDialog = null;
+        selectIfNone(menuApp == null ? null : menuApp.pkg);
+    }
+
+    /**
+     * After a tile's menu has done its work, or a question has closed: if that left nothing
+     * selected on the home row or in All apps, selects the tile it was about (or the nearest
+     * thing to it). Does nothing while a menu, a move, a question or the settings panel is up.
+     */
+    private void selectIfNone(final String pkg) {
+        row.post(() -> {
+            if (isDestroyed() || menuOpen || moving != null || askDialog != null) return;
+            if (overlay == DRAWER) {
+                if (!drawer.hasFocus()) focusDrawerTile(pkg); // falls back to the first tile if it has gone
+            } else if (overlay == NONE && !row.hasFocus() && !iconBox.hasFocus()) focusRow();
+        });
     }
 
     private static final int PIN_INPUT = android.text.InputType.TYPE_CLASS_NUMBER
@@ -2944,7 +3094,16 @@ public final class HomeActivity extends Activity {
             return;
         }
         if (overlay == SETTINGS && settingsGallery != 0) closeGallery(); // drop any unsaved preview
+        // Settings left some other way than Back (Home, say): a guide step's way back is forgotten.
+        if (overlay == SETTINGS) guideReturn = false;
+        // Back from settings to All apps returns to the tile the person was on: the one whose
+        // picture was being chosen, or the one selected when settings opened.
+        final String returnTo = overlay == SETTINGS && which == DRAWER && settingsFrom == DRAWER
+                ? (galleryApp != null ? galleryApp.pkg : drawerReturnPkg) : null;
         if (which == SETTINGS) {
+            View on = overlay == DRAWER ? drawerGrid.getFocusedChild() : null;
+            drawerReturnPkg = on instanceof TileView ? ((TileView) on).app.pkg : null;
+            galleryApp = null; // set again straight after this by the tile picture chooser
             settingsFrom = overlay;
             settingsPage = null;
             settingsOption = null;
@@ -2966,6 +3125,7 @@ public final class HomeActivity extends Activity {
         rowScroll.setVisibility(drawerShown ? View.INVISIBLE : View.VISIBLE);
         topBar.setVisibility(drawerShown ? View.INVISIBLE : View.VISIBLE);
         updateCorner();
+        updateStars(); // the sky effect rests while All apps covers it
         if (which != NONE) {
             // No tile is selected now, so close the gap that was left for the selected tile's zoom.
             for (int i = 0; i < row.getChildCount(); i++) row.getChildAt(i).animate().translationX(0f).setStartDelay(0).start();
@@ -2982,7 +3142,7 @@ public final class HomeActivity extends Activity {
         int ms = prefs.animMillis();
         if (which == DRAWER) {
             if (drawerDirty) buildDrawerGrid();
-            drawerScroll.scrollTo(0, 0);
+            if (returnTo == null) drawerScroll.scrollTo(0, 0);
             if (ms > 0) {
                 drawer.setAlpha(0f);
                 drawerScroll.setTranslationY(screenH * 0.04f);
@@ -2991,8 +3151,12 @@ public final class HomeActivity extends Activity {
             } else {
                 drawer.setAlpha(1f);
             }
-            focusFirst(drawerGrid);
-            drawerScroll.post(() -> drawerScroll.scrollTo(0, 0)); // the top heading, not just its first tile
+            if (returnTo != null) {
+                focusDrawerTile(returnTo); // the first tile instead, if that app has gone
+            } else {
+                focusFirst(drawerGrid);
+                drawerScroll.post(() -> drawerScroll.scrollTo(0, 0)); // the top heading, not just its first tile
+            }
         } else if (which == SETTINGS) {
             warming = false;
             settings.setAlpha(1f);
@@ -3068,7 +3232,22 @@ public final class HomeActivity extends Activity {
         for (final MenuItem item : items) {
             menuList.addView(row(-1, item.label, null, "", null, v -> {
                 closeMenu(false);
+                // The menu held the selection. On the home row it goes straight back to the
+                // menu's own tile, or Android would hand it to a corner button and the action
+                // (a move, say) would then be working with nothing selected on the row.
+                if (overlay == NONE && about != null) {
+                    for (int i = 0; i < row.getChildCount(); i++) {
+                        View t = row.getChildAt(i);
+                        if (t instanceof TileView && ((TileView) t).app.pkg.equals(about.pkg)) {
+                            t.requestFocus();
+                            break;
+                        }
+                    }
+                }
                 item.action.run();
+                // Closing the menu took the selection with it. Unless the action put it
+                // somewhere itself (or opened settings, a question or a move), give it back.
+                selectIfNone(about == null ? null : about.pkg);
             }));
         }
         menuOpen = true;
@@ -3169,9 +3348,13 @@ public final class HomeActivity extends Activity {
 
     // ---------------------------------------------------------------- moving a tile
 
-    /** Picks a home tile up: left and right carry it along the row, OK or Back puts it down. */
+    /**
+     * Picks a home tile up: left and right carry it along the row, OK puts it down, and Back
+     * puts it back where it was picked up.
+     */
     private void startMove(Apps.App app) {
         moving = app.pkg;
+        moveBefore = apps.homePackages();
         lastFocusedPkg = app.pkg;
         moveHint.setVisibility(View.VISIBLE);
         buildRow();
@@ -3179,8 +3362,16 @@ public final class HomeActivity extends Activity {
 
     private void endMove() {
         moving = null;
+        moveBefore = null;
         moveHint.setVisibility(View.GONE);
         buildRow();
+    }
+
+    /** Back during a move: the row goes back to the order it had, with the tile still selected. */
+    private void cancelMove() {
+        if (moveBefore != null) saveHome(moveBefore);
+        lastFocusedPkg = moving;
+        endMove();
     }
 
     private void carry(int delta) {
@@ -3235,8 +3426,8 @@ public final class HomeActivity extends Activity {
             if (moving != null) {
                 if (code == KeyEvent.KEYCODE_DPAD_LEFT) carry(-1);
                 else if (code == KeyEvent.KEYCODE_DPAD_RIGHT) carry(1);
-                else if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
-                        || code == KeyEvent.KEYCODE_BACK) endMove();
+                else if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) endMove();
+                else if (code == KeyEvent.KEYCODE_BACK) cancelMove();
                 boolean ours = code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT
                         || code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN
                         || code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
@@ -3322,6 +3513,10 @@ public final class HomeActivity extends Activity {
                 } else if (overlay == SETTINGS && Prefs.MORE_WALLPAPER.equals(settingsPage)) {
                     settingsPage = "Wallpaper"; // back from More to the Wallpaper page
                     buildSettingsList("wp_more");
+                } else if (overlay == SETTINGS && guideReturn && "Privacy".equals(settingsPage)) {
+                    guideReturn = false; // Privacy was opened from the guide's step 5: back to it
+                    settingsPage = "Get started";
+                    buildSettingsList("setup_privacy");
                 } else if (overlay == SETTINGS && settingsPage != null) {
                     String page = settingsPage; // back to the category it came from
                     settingsPage = null;
@@ -3433,6 +3628,11 @@ public final class HomeActivity extends Activity {
         items.add(new MenuItem("Move", () -> startMove(app)));
         items.add(new MenuItem("Tile picture", () -> showTileImagePicker(app)));
         items.add(new MenuItem("Remove from home row", () -> {
+            // The selection moves to the tile that slides into the gap (or the one before, at
+            // the end of the row) rather than jumping to the first tile.
+            List<String> shown = installedHome();
+            int at = shown.indexOf(app.pkg);
+            if (at >= 0 && shown.size() > 1) lastFocusedPkg = shown.get(at + 1 < shown.size() ? at + 1 : at - 1);
             List<String> home = apps.homePackages();
             home.remove(app.pkg);
             saveHome(home);
@@ -4097,16 +4297,19 @@ public final class HomeActivity extends Activity {
             }
             final boolean copied = ok;
             runOnUiThread(() -> {
+                if (isDestroyed()) return;
                 if (!copied) {
                     notice("Couldn't copy that picture");
                     return;
                 }
                 apps.setWallpaper("file:" + dest.getAbsolutePath());
                 wallpaperBefore = apps.wallpaper();
-                if (overlay == SETTINGS) {
+                // Copying a large picture takes a moment. If the person has gone elsewhere by
+                // now, the page they are on is left alone and a message says what happened.
+                if (overlay == SETTINGS && settingsGallery == 2) {
                     settingsGallery = 1;
                     buildSettingsList(null);
-                }
+                } else notice("Picture added and set as your wallpaper");
                 applyWallpaper();
             });
         });
@@ -4308,10 +4511,10 @@ public final class HomeActivity extends Activity {
         card.setPadding(pad, (int) (screenH * 0.036f), pad, (int) (screenH * 0.032f));
         card.setBackground(cardBackground(screenH * 0.030f));
         card.setElevation(screenH * 0.03f);
-        TextView title = text(screenH * 0.038f, 0xFFFFFFFF, "sans-serif-light");
+        TextView title = text(screenH * 0.038f * bigTextScale(), 0xFFFFFFFF, "sans-serif-light");
         title.setText(heading);
         card.addView(title);
-        TextView body = text(screenH * 0.024f, 0xCCFFFFFF, "sans-serif");
+        TextView body = text(screenH * 0.024f * prefs.textScale(), 0xCCFFFFFF, "sans-serif");
         body.setText(message);
         body.setPadding(0, (int) (screenH * 0.012f), 0, (int) (screenH * 0.024f));
         card.addView(body);
@@ -4333,12 +4536,15 @@ public final class HomeActivity extends Activity {
             then.run();
         });
         cancel.setOnClickListener(v -> dialog.dismiss());
+        dialog.setOnDismissListener(d -> askClosed(dialog));
+        dismissAsk(); // never two questions at once
+        askDialog = dialog;
         dialog.show();
         ok.requestFocus();
     }
 
     private TextView askButton(String label) {
-        TextView b = text(screenH * 0.028f, 0xFFFFFFFF, "sans-serif");
+        TextView b = text(screenH * 0.028f * prefs.textScale(), 0xFFFFFFFF, "sans-serif");
         b.setText(label);
         int px = (int) (screenW * 0.016f), py = (int) (screenH * 0.012f);
         b.setPadding(px, py, px, py);
@@ -4356,20 +4562,24 @@ public final class HomeActivity extends Activity {
     private void rotateWallpaperIfDue() {
         long every = prefs.rotateMillis();
         if (every == 0) return;
-        List<File> mine = images(wallpaperDir());
-        if (mine.isEmpty()) return;
+        // The clock is asked first: this runs every minute, and reading the pictures folder
+        // is only worth doing once a change is actually due.
         long now = System.currentTimeMillis();
         if (apps.lastRotation() == 0) {
             apps.setLastRotation(now); // just switched on: wait one full interval first
             return;
         }
         if (now - apps.lastRotation() < every) return;
+        apps.setLastRotation(now); // whatever happens below, the folder isn't read again until next time
+        List<File> mine = images(wallpaperDir());
+        if (mine.size() < 2) return; // nothing to change to
         int idx = -1;
         for (int i = 0; i < mine.size(); i++) {
             if (("file:" + mine.get(i).getAbsolutePath()).equals(apps.wallpaper())) idx = i;
         }
+        // A built-in scene chosen by hand stays: only your own pictures take turns.
+        if (idx < 0) return;
         apps.setWallpaper("file:" + mine.get((idx + 1) % mine.size()).getAbsolutePath());
-        apps.setLastRotation(now);
         applyWallpaper();
     }
 
@@ -4449,8 +4659,13 @@ public final class HomeActivity extends Activity {
                 starsOk = value.startsWith("asset:") && blur <= 1 && (SCENE_NAMES.contains(value.substring(6))
                         || value.endsWith("@night.jpg")); // living scenes only in their night picture
                 updateStars();
-                // Tiles drawn before this wallpaper was known carry the old colour.
-                if (matchAccent && !all.isEmpty() && row.getChildCount() > 0) {
+                // Tiles drawn before this wallpaper was known carry the old colour. Only when the
+                // colour really changed: most renders (brightness, the night dimming, a preview
+                // of the same picture) leave it as it was, and the row need not be drawn again.
+                final int wallpaperAccent = Prefs.wallpaperAccent;
+                final boolean accentChanged = wallpaperAccent != lastWallpaperAccent;
+                lastWallpaperAccent = wallpaperAccent;
+                if (matchAccent && accentChanged && !all.isEmpty() && row.getChildCount() > 0) {
                     ThumbView.accent = prefs.accent();
                     buildRow();
                 }
@@ -4493,7 +4708,9 @@ public final class HomeActivity extends Activity {
         boolean starry = sky == Weather.CLEAR || sky == Weather.PARTLY;
         starsView.setRunning(starsOk && prefs.stars() && resumed && night && starry);
         skyView.set(sky, prefs.skyStrength(), sky == Weather.RAIN || sky == Weather.SNOW ? weather.amount() : 1f);
-        skyView.setRunning(resumed && !ambient);
+        // Not behind All apps (or settings opened from it), where it would only cost frames.
+        boolean drawerUp = overlay == DRAWER || (overlay == SETTINGS && settingsFrom == DRAWER);
+        skyView.setRunning(resumed && !ambient && !drawerUp);
     }
 
     // ---------------------------------------------------------------- colour glow

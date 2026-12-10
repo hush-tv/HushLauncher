@@ -28,7 +28,9 @@ final class Backup {
     static final String BOOT_SEEN = "boot_seen";
     /** Belong to this install, not to the user's choices, so a restore never brings them back. */
     private static final List<String> NOT_RESTORED =
-            Arrays.asList("update_checked", "update_latest", "update_url", "boot_app",
+            Arrays.asList("update_checked", "update_latest", "update_url", "update_tried", "boot_app",
+                    // So a second TV set up from a backup still gets the Get started guide.
+                    "setup_done", "setup_shown", "home_setting_tried",
                     Apps.KIDS_PIN_HASH, Apps.KIDS_PIN_SALT);
     /** The kids mode PIN never leaves the TV, not even as a hash. */
     private static final List<String> NOT_SAVED = Arrays.asList(Apps.KIDS_PIN_HASH, Apps.KIDS_PIN_SALT);
@@ -65,10 +67,16 @@ final class Backup {
             if (dir == null || (!dir.isDirectory() && !dir.mkdirs())) throw new IOException("no folder");
             // Written to a second file first, so a failure can't leave half a backup behind.
             File tmp = new File(dir, f.getName() + ".tmp");
-            try (FileOutputStream os = new FileOutputStream(tmp)) {
-                os.write(root.toString(2).getBytes("UTF-8"));
+            boolean done = false;
+            try {
+                try (FileOutputStream os = new FileOutputStream(tmp)) {
+                    os.write(root.toString(2).getBytes("UTF-8"));
+                }
+                if (!tmp.renameTo(f)) throw new IOException("could not replace the old backup");
+                done = true;
+            } finally {
+                if (!done) tmp.delete(); // no half-written file left lying in the backup folder
             }
-            if (!tmp.renameTo(f)) throw new IOException("could not replace the old backup");
         } catch (JSONException e) {
             throw new IOException(e);
         }
@@ -130,7 +138,7 @@ final class Backup {
     private static final List<String> FLOATS = Arrays.asList("weather_temp", "weather_hi", "weather_lo",
             "weather_lat", "weather_lon");
     private static final List<String> LONGS = Arrays.asList("weather_at", "weather_tried_at", "update_checked",
-            "wallpaper_rotated");
+            "wallpaper_rotated", "update_tried");
 
     /** The type code the app reads {@code key} as, or null if it can't tell (then anything goes). */
     private static String expectedType(SharedPreferences sp, String key) {

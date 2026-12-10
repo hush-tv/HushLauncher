@@ -33,6 +33,11 @@ final class SkyView extends View {
     private long last;
     private float nearY, farY, nearX, farX, flashLeft, clock;
     private final Random random = new Random(11);
+    /** The far rain and snow layer is drawn at this size, so its pattern repeats that much sooner. */
+    private static final float FAR_SCALE = 0.7f;
+    /** How much wider than tall the two haze layers are stretched. */
+    private static final float NEAR_HAZE = 1.2f, FAR_HAZE = 1.6f;
+    private final Runnable redraw = this::invalidate;
 
     SkyView(Context ctx, int w, int h) {
         super(ctx);
@@ -144,18 +149,23 @@ final class SkyView extends View {
     @Override
     protected void onDraw(Canvas c) {
         long now = System.nanoTime();
-        float dt = last == 0 ? 1f / 60f : Math.min(0.05f, (now - last) / 1e9f);
+        boolean snow = kind == Weather.SNOW;
+        boolean falling = kind == Weather.RAIN || kind == Weather.STORM || snow;
+        // Cloud and mist are redrawn about 20 times a second, so they are allowed a longer step.
+        float dt = last == 0 ? 1f / 60f : Math.min(falling ? 0.05f : 0.1f, (now - last) / 1e9f);
         last = now;
         clock += dt;
         if (near.getShader() == null) return;
-        boolean snow = kind == Weather.SNOW;
-        if (kind == Weather.RAIN || kind == Weather.STORM || snow) {
+        if (falling) {
             float speed = snow ? h * 0.045f : h * 0.95f * (kind == Weather.STORM ? 1f : 0.65f + 0.35f * amount);
+            // Each offset starts again after one repeat of its pattern as drawn on screen (the far
+            // layer is drawn smaller, so it repeats sooner); anywhere else and the layer would jump.
+            float farTile = TILE * FAR_SCALE;
             nearY = (nearY + speed * dt) % TILE;
-            farY = (farY + speed * 0.6f * dt) % TILE;
+            farY = (farY + speed * 0.6f * dt) % farTile;
             nearX = snow ? (float) Math.sin(clock * 0.6f) * 14f : (nearX + speed * 0.16f * dt) % TILE;
-            farX = snow ? (float) Math.sin(clock * 0.45f + 1f) * 9f : (farX + speed * 0.6f * 0.16f * dt) % TILE;
-            farM.setScale(0.7f, 0.7f);
+            farX = snow ? (float) Math.sin(clock * 0.45f + 1f) * 9f : (farX + speed * 0.6f * 0.16f * dt) % farTile;
+            farM.setScale(FAR_SCALE, FAR_SCALE);
             farM.postTranslate(farX, farY);
             far.getShader().setLocalMatrix(farM);
             c.drawRect(0, 0, w, h, far);
@@ -174,18 +184,27 @@ final class SkyView extends View {
         } else {
             boolean mist = kind == Weather.FOG;
             float top = mist ? h * 0.40f : h * 0.02f, band = mist ? h * 0.32f : h * 0.42f;
-            nearX = (nearX + w * 0.010f * dt) % 1024f;
-            farX = (farX - w * 0.006f * dt) % 1024f;
             float s = band / 256f;
-            farM.setScale(s * 1.6f, s);
+            // As above: the 1024-wide textures are drawn stretched, so they repeat that much later.
+            nearX = (nearX + w * 0.010f * dt) % (1024f * s * NEAR_HAZE);
+            farX = (farX - w * 0.006f * dt) % (1024f * s * FAR_HAZE);
+            farM.setScale(s * FAR_HAZE, s);
             farM.postTranslate(farX, top);
             far.getShader().setLocalMatrix(farM);
             c.drawRect(0, top, w, top + band, far);
-            nearM.setScale(s * 1.2f, s);
+            nearM.setScale(s * NEAR_HAZE, s);
             nearM.postTranslate(nearX, top);
             near.getShader().setLocalMatrix(nearM);
             c.drawRect(0, top, w, top + band, near);
         }
-        if (running) postInvalidateOnAnimation();
+        if (!running) return;
+        if (falling) {
+            postInvalidateOnAnimation();
+        } else {
+            // Cloud and mist move under a third of a pixel a frame, so a full-screen redraw 60
+            // times a second is wasted on them. Only ever one of these waiting at a time.
+            removeCallbacks(redraw);
+            postDelayed(redraw, 50);
+        }
     }
 }

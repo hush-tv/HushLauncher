@@ -32,6 +32,8 @@ final class Apps {
         Bitmap custom;     // image the user chose for this tile, if any
         Bitmap packIcon;   // this app's icon from the chosen icon pack, if it has one
         Bitmap packArt;    // this app's picture from the chosen pack folder, if it has one
+        boolean hasBanner; // the app itself comes with a TV banner
+        boolean system;    // came with the TV rather than being installed by its owner
         boolean ownOnly;   // the user chose this app's own banner, whatever the pack
         int group = TOOLS; // which heading it goes under in the app drawer
     }
@@ -166,6 +168,8 @@ final class Apps {
                 app.component = new ComponentName(ai.packageName, ai.name);
                 app.label = ai.packageName;
                 app.group = groupOf(ai.packageName, ai.applicationInfo);
+                app.system = ai.applicationInfo != null && (ai.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+                app.hasBanner = ai.banner != 0 || (ai.applicationInfo != null && ai.applicationInfo.banner != 0);
                 try {
                     CharSequence label = ri.loadLabel(pm);
                     if (label != null && label.toString().trim().length() > 0) app.label = label.toString();
@@ -277,11 +281,23 @@ final class Apps {
     /** Package names on the home row, in order. */
     List<String> homePackages() {
         String saved = str(KEY_HOME, null);
-        if (saved == null) return new ArrayList<>(Arrays.asList(DEFAULT_HOME));
+        if (saved == null) {
+            // Nothing chosen yet: the row as it is showing, so the first Move, Remove or Add
+            // saves all of it and not just the few well-known apps it started from.
+            List<String> shown = unsavedRow;
+            return new ArrayList<>(shown != null && !shown.isEmpty() ? shown : Arrays.asList(DEFAULT_HOME));
+        }
         List<String> out = new ArrayList<>();
         for (String s : saved.split(",")) if (!s.isEmpty()) out.add(s);
         return out;
     }
+
+    /**
+     * The packages homeApps last put on a row nobody has chosen yet (the well-known apps that
+     * are installed, then the fill-in), or null before it has worked one out. Never saved by
+     * itself: it is only what homePackages() answers until the owner changes the row.
+     */
+    private volatile List<String> unsavedRow;
 
     void saveHome(List<String> pkgs) {
         prefs.edit().putString(KEY_HOME, TextUtils.join(",", pkgs)).apply();
@@ -387,7 +403,9 @@ final class Apps {
         }
         all = visible(all);
         boolean chosen = str(KEY_HOME, null) != null;
-        for (String pkg : homePackages()) {
+        // A row not chosen yet always starts from the well-known apps, not from the last fill-in,
+        // so it comes out the same however many times it is worked out.
+        for (String pkg : chosen ? homePackages() : Arrays.asList(DEFAULT_HOME)) {
             for (App a : all) {
                 if (a.pkg.equals(pkg)) {
                     out.add(a);
@@ -403,12 +421,20 @@ final class Apps {
                             .addCategory(android.content.Intent.CATEGORY_HOME), 0)) {
                 launchers.add(r.activityInfo.packageName);
             }
-            for (App a : all) {
-                if (launchers.contains(a.pkg)) continue;
-                if (out.size() >= DEFAULT_COUNT) break;
-                if (out.contains(a) || Arrays.asList(NOT_DEFAULT).contains(a.pkg)) continue;
-                out.add(a);
+            // Apps made for a TV that the owner installed come first, then the rest; each group
+            // stays in name order, as the list already is.
+            for (int pass = 0; pass < 2; pass++) {
+                for (App a : all) {
+                    if ((a.hasBanner && !a.system) != (pass == 0)) continue;
+                    if (launchers.contains(a.pkg)) continue;
+                    if (out.size() >= DEFAULT_COUNT) break;
+                    if (out.contains(a) || Arrays.asList(NOT_DEFAULT).contains(a.pkg)) continue;
+                    out.add(a);
+                }
             }
+            List<String> row = new ArrayList<>();
+            for (App a : out) row.add(a.pkg);
+            unsavedRow = row;
         }
         return out;
     }

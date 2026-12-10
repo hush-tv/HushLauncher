@@ -56,12 +56,15 @@ final class SaverView extends FrameLayout {
     private final boolean plain;
     private int front, index = -1, corner = -1;
     private boolean running;
+    /** True while a weather reading is being fetched, so only one fetch runs at a time. */
+    private boolean fetching;
     private android.animation.ValueAnimator creep;
 
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
             updateWords();
+            refreshWeather(); // a screensaver can be up for hours, so the reading is kept fresh
             handler.postDelayed(this, 60000 - System.currentTimeMillis() % 60000 + 50);
         }
     };
@@ -88,6 +91,9 @@ final class SaverView extends FrameLayout {
         addView(shade, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         float scale = prefs.saverClockScale();
+        // "Clock on black" with the clock off would be a screen with nothing on it at all, which
+        // looks like a TV that has stopped working: that pair shows the small clock.
+        if (plain && scale == 0f) scale = 0.6f;
         info = new LinearLayout(ctx);
         info.setOrientation(LinearLayout.VERTICAL);
         info.setAlpha(0f);
@@ -149,20 +155,30 @@ final class SaverView extends FrameLayout {
         running = true;
         handler.post(tick);
         handler.post(next);
-        if (prefs.weather() && weather.due()) {
-            new Thread(() -> {
-                try {
-                    weather.refresh();
-                } catch (IOException | RuntimeException ignored) {
-                    // Keep whatever reading there is.
-                }
-                handler.post(this::updateWords);
-            }, "weather").start();
-        }
+    }
+
+    /** Fetches a new weather reading in the background if one is due. Called on the main thread. */
+    private void refreshWeather() {
+        if (fetching || !prefs.weather() || !weather.due()) return;
+        fetching = true;
+        new Thread(() -> {
+            try {
+                weather.refresh();
+            } catch (IOException | RuntimeException ignored) {
+                // Keep whatever reading there is.
+            }
+            // Posted on the view's own handler, which stop() empties; and nothing is drawn once
+            // the screensaver has stopped or been taken off the screen.
+            handler.post(() -> {
+                fetching = false;
+                if (running && isAttachedToWindow()) updateWords();
+            });
+        }, "weather").start();
     }
 
     void stop() {
         running = false;
+        fetching = false; // the answer to a fetch still under way is dropped below
         if (creep != null) creep.cancel();
         handler.removeCallbacksAndMessages(null);
         for (ImageView layer : layers) {

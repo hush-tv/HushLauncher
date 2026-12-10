@@ -38,7 +38,10 @@ final class Updater {
     private static final String LATEST = "https://api.github.com/repos/hush-tv/HushLauncher/releases/latest";
     /** The only place an update is downloaded from. */
     private static final String DOWNLOADS = "https://github.com/hush-tv/HushLauncher/releases/download/";
-    private static final long DAY = 24 * 60 * 60 * 1000L;
+    private static final long DAY = 24 * 60 * 60 * 1000L, HOUR = 60 * 60 * 1000L;
+    /** The release list is a few kilobytes and the app a few megabytes; anything far larger is not ours. */
+    private static final int JSON_MAX = 1024 * 1024;
+    private static final long APK_MAX = 60L * 1024 * 1024;
 
     interface Listener { void changed(); }
 
@@ -103,13 +106,27 @@ final class Updater {
         return ctx.getSharedPreferences("home", Context.MODE_PRIVATE);
     }
 
+    // A value of the wrong type (say from an edited backup) reads as unset rather than crashing.
+    private static long time(Context ctx, String key) {
+        try { return sp(ctx).getLong(key, 0); } catch (ClassCastException e) { return 0; }
+    }
+
+    private static String text(Context ctx, String key) {
+        try { return sp(ctx).getString(key, null); } catch (ClassCastException e) { return null; }
+    }
+
     /** Checks if a day has passed since the last check (or always, if {@code force}). */
     static void check(Context ctx, boolean force, Listener done) {
         final Context app = ctx.getApplicationContext();
-        long last = sp(app).getLong("update_checked", 0);
-        if (!force && System.currentTimeMillis() - last < DAY) {
-            if (latestVersion == null) latestVersion = sp(app).getString("update_latest", null);
-            if (apkUrl == null) apkUrl = trusted(sp(app).getString("update_url", null));
+        // What the last good check found is read back first, so an update already known about is
+        // still offered after a restart, even while GitHub can't be reached.
+        if (latestVersion == null) latestVersion = text(app, "update_latest");
+        if (apkUrl == null) apkUrl = trusted(text(app, "update_url"));
+        long now = System.currentTimeMillis();
+        long age = now - time(app, "update_checked"), sinceTry = now - time(app, "update_tried");
+        // A negative age means the clock was put back: that counts as due, not as "just checked".
+        // After a check that failed, the next one waits an hour rather than running on every visit.
+        if (!force && ((age >= 0 && age < DAY) || (sinceTry >= 0 && sinceTry < HOUR))) {
             done.changed();
             return;
         }
@@ -130,10 +147,11 @@ final class Updater {
                 }
                 latestVersion = tag.replaceFirst("^v", "");
                 apkUrl = url;
-                sp(app).edit().putLong("update_checked", System.currentTimeMillis())
+                sp(app).edit().putLong("update_checked", System.currentTimeMillis()).remove("update_tried")
                         .putString("update_latest", latestVersion).putString("update_url", url).apply();
                 state = 0;
             } catch (Exception e) {
+                sp(app).edit().putLong("update_tried", System.currentTimeMillis()).apply();
                 state = 3;
                 error = "Couldn't reach GitHub";
             }
@@ -166,7 +184,8 @@ final class Updater {
     static boolean autoInstallDue(Context ctx) {
         if (state == 1 || state == 2 || !updateAvailable(ctx)) return false;
         if (!ctx.getPackageManager().canRequestPackageInstalls()) return false;
-        return System.currentTimeMillis() - sp(ctx).getLong("update_auto_tried", 0) >= DAY;
+        long since = System.currentTimeMillis() - time(ctx, "update_auto_tried");
+        return since >= DAY || since < 0; // a clock put back must not hold updates off
     }
 
     static void autoInstallStarted(Context ctx) {
@@ -204,20 +223,28 @@ final class Updater {
             int id = -1;
             try {
                 HttpURLConnection c = open(url);
-                long total = c.getContentLengthLong(), done = 0;
-                try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(apk)) {
-                    byte[] buf = new byte[64 * 1024];
-                    int n, lastPct = -1;
-                    while ((n = in.read(buf)) > 0) {
-                        out.write(buf, 0, n);
-                        done += n;
-                        int pct = total > 0 ? (int) (done * 100 / total) : 0;
-                        if (pct != lastPct) {
-                            lastPct = pct;
-                            progress = pct;
-                            main.post(changed::changed);
+                long total, done = 0;
+                try {
+                    total = c.getContentLengthLong();
+                    if (total > APK_MAX) throw new Exception("download too large");
+                    try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(apk)) {
+                        byte[] buf = new byte[64 * 1024];
+                        int n, lastPct = -1;
+                        while ((n = in.read(buf)) > 0) {
+                            // The length a server states can be missing or wrong, so the count decides.
+                            if (done + n > APK_MAX) throw new Exception("download too large");
+                            out.write(buf, 0, n);
+                            done += n;
+                            int pct = total > 0 ? (int) (done * 100 / total) : 0;
+                            if (pct != lastPct) {
+                                lastPct = pct;
+                                progress = pct;
+                                main.post(changed::changed);
+                            }
                         }
                     }
+                } finally {
+                    c.disconnect();
                 }
                 if (total > 0 && done != total) throw new Exception("incomplete download");
                 if (!sameApp(app, apk)) throw new Exception("not signed by the same key");
@@ -268,15 +295,29 @@ final class Updater {
     @SuppressWarnings("deprecation")
     private static boolean sameApp(Context ctx, File apk) throws Exception {
         PackageManager pm = ctx.getPackageManager();
-        int flag = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+        // Both ways of asking, because Android 9 and some later versions answer the newer one
+        // with nothing for a file that is not installed yet.
+        int flag = Build.VERSION.SDK_INT >= 28
+                ? PackageManager.GET_SIGNING_CERTIFICATES | PackageManager.GET_SIGNATURES : PackageManager.GET_SIGNATURES;
         PackageInfo theirs = pm.getPackageArchiveInfo(apk.getPath(), flag);
         if (theirs == null || !ctx.getPackageName().equals(theirs.packageName)) return false;
         PackageInfo ours = pm.getPackageInfo(ctx.getPackageName(), flag);
         // Only ever forwards: a release whose file is not newer than this copy would otherwise
         // be installed again every day.
         if (versionCode(theirs) <= versionCode(ours)) return false;
-        Signature[] s = signers(theirs);
-        return s != null && s.length > 0 && Arrays.equals(s, signers(ours));
+        // Like is compared with like: the newer answer from both, or else the older one from both.
+        Signature[] s = signers(theirs), mine = signers(ours);
+        if (s == null || s.length == 0 || mine == null || mine.length == 0) {
+            s = theirs.signatures;
+            mine = ours.signatures;
+        }
+        // Never accepted when either side has no signer to show.
+        return s != null && s.length > 0 && mine != null && mine.length > 0 && sameSet(s, mine);
+    }
+
+    /** True if both lists hold the same signers, in any order. */
+    private static boolean sameSet(Signature[] a, Signature[] b) {
+        return new java.util.HashSet<>(Arrays.asList(a)).equals(new java.util.HashSet<>(Arrays.asList(b)));
     }
 
     @SuppressWarnings("deprecation")
@@ -306,7 +347,10 @@ final class Updater {
                 c.disconnect();
                 continue;
             }
-            if (code != 200) throw new Exception("HTTP " + code);
+            if (code != 200) {
+                c.disconnect();
+                throw new Exception("HTTP " + code);
+            }
             return c;
         }
         throw new Exception("too many redirects");
@@ -315,11 +359,17 @@ final class Updater {
     private static byte[] get(String address) throws Exception {
         HttpURLConnection c = open(address);
         try (InputStream in = c.getInputStream()) {
+            if (c.getContentLengthLong() > JSON_MAX) throw new Exception("reply too large");
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[16 * 1024];
             int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                if (out.size() > JSON_MAX) throw new Exception("reply too large");
+            }
             return out.toByteArray();
+        } finally {
+            c.disconnect();
         }
     }
 

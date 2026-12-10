@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.hushtv.launcher">
-    <!-- Only for the optional weather display; see Weather.java. -->
+    <!-- For the weather display, the update check and online wallpapers; see Weather.java, Updater.java and Online.java. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
     <!-- In-app updates: hands a downloaded release to Android's installer, which asks first. -->

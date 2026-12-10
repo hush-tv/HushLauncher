@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.54
+
+Ten independent reviews of the whole app, and the fixes that came out of them.
+
+- **A new home row no longer loses its tiles.** On a fresh install, the first Move, Remove or Add
+  made most of the row disappear. The row you see is now the row that is saved, and it starts
+  with apps made for a TV that you installed yourself.
+- **Lighter when idle.** Drifting cloud and fog are drawn about 20 times a second, not 60, and
+  the sky stops altogether behind All apps. The layers no longer jump sideways every so often.
+- **Updates are more dependable.** The signature check now works on Android 9 boxes, where it
+  could refuse every update. A failed check waits an hour before trying again and no longer
+  forgets an update it already knew about. Downloads have a size limit.
+- **The remote behaves more predictably.** Home from inside an app keeps your place on the row.
+  While moving a tile, Back puts it back where it was. Removing a tile selects its neighbour.
+  Leaving settings returns you to the same app in All apps. Closing a tile's menu always leaves
+  a tile selected. A question left open is closed when you press Home.
+- **Easier to read.** Setting descriptions, corner button names, the All apps hints and the
+  questions Hush asks are larger and brighter, and follow Text size. Setting values wrap rather
+  than being cut off at Large. High contrast always shows the outline and full-strength names.
+- **Setup guide.** It refreshes when you come back from the TV's settings, Privacy returns to
+  it, and after Finish it stays in Settings as "Setup guide".
+- **Clearer settings.** Rows that Lite mode switches off say so. Reset says what it resets (the
+  options, not your home row, pictures or names). Several rows gained a one-line explanation.
+  The screensaver's "Pictures" is now "Shows", and it can no longer be set to a blank screen.
+  Its weather refreshes through the night.
+- **Changing pictures by itself** no longer replaces a built-in scene you chose by hand.
+- **Backups.** A backup restored on another TV still shows the setup guide there. The backup
+  and restore scripts include icon pack folders, and restore reports a failure.
+- Hush no longer restarts itself to save memory on a TV that uses the Hush Home button.
+
 ## 1.53
 
 - The corner buttons (VPN, network, all apps, settings) grow with Settings → Easier to see →

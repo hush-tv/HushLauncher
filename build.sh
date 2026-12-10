@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")"
 # Usage: ./build.sh [--version-code N] [--version-name X.Y] [--debuggable]
 # --debuggable turns on the adb test hooks in HomeActivity; release builds leave it off.
-VERSION_CODE=30; VERSION_NAME=1.29; DEBUG_MODE=
+VERSION_CODE=54; VERSION_NAME=1.54; DEBUG_MODE=
 while [ $# -gt 0 ]; do
   case "$1" in
     --version-code) VERSION_CODE="$2"; shift 2 ;;
