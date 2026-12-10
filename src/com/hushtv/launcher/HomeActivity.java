@@ -829,6 +829,19 @@ public final class HomeActivity extends Activity {
             greetView.setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.036f * big);
             for (int i = 0; i < cornerLabels.getChildCount(); i++)
                 ((TextView) cornerLabels.getChildAt(i)).setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.016f * ts);
+            // The corner buttons grow with Text size too: at Normal they stay as they were.
+            int icon = (int) (screenH * 0.046f * Math.min(1.3f, ts));
+            if (iconBox.getChildAt(0).getLayoutParams().width != icon) {
+                for (int i = 0; i < iconBox.getChildCount(); i++) {
+                    IconView button = (IconView) iconBox.getChildAt(i);
+                    button.setSize(icon);
+                    ViewGroup.LayoutParams lp = button.getLayoutParams();
+                    lp.width = icon;
+                    lp.height = icon;
+                    button.setLayoutParams(lp);
+                }
+                updateCornerLabels();
+            }
         }
         if (noticeView != null) {
             noticeView.setTextSize(TypedValue.COMPLEX_UNIT_PX, screenH * 0.025f * ts);

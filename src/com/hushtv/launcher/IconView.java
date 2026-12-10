@@ -21,7 +21,7 @@ final class IconView extends View {
     private int bars = 3;
     private final Paint arc = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final android.graphics.RectF arcBox = new android.graphics.RectF();
-    private final int size;
+    private int size;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint disc = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -32,6 +32,15 @@ final class IconView extends View {
         disc.setColor(0xFFFFFFFF);
         setOnFocusChangeListener((v, has) -> invalidate());
         setType(type);
+    }
+
+    /** Changes the button's size, for Text size. */
+    void setSize(int size) {
+        if (this.size == size) return;
+        this.size = size;
+        build();
+        requestLayout();
+        invalidate();
     }
 
     void setType(int type) {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.53
+
+- The corner buttons (VPN, network, all apps, settings) grow with Settings → Easier to see →
+  Text size. At Normal they are as they were; at Large and Extra large they are about a quarter
+  to a third bigger, for reading from across the room.
+
 ## 1.52
 
 - No changes to how Hush looks or works. A small release to check the hint on Android's install
