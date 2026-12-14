@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.55
+
+- **Icon packs look even.** Pack authors leave very different space round their logos, so one
+  tile could look twice the size of the next. For packs of logos on a see-through background,
+  Hush now finds each logo and centres it, bringing any that are much bigger or smaller than
+  the pack's usual size back into line. Packs that were already consistent are left as drawn,
+  and no logo reaches the edge of its tile.
+- **Apps a pack doesn't cover now match it.** With a pack of logos (or an installed icon pack),
+  an app the pack has no picture for shows its icon and name in white on the plain tile, instead
+  of its own bright banner in the middle of the row. Packs made of full coloured tiles still
+  use the app's own banner. To keep an app's own banner anyway: hold OK on it → Tile picture →
+  its own banner.
+
 ## 1.54
 
 Ten independent reviews of the whole app, and the fixes that came out of them.

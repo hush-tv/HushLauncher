@@ -35,6 +35,7 @@ final class Apps {
         boolean hasBanner; // the app itself comes with a TV banner
         boolean system;    // came with the TV rather than being installed by its owner
         boolean ownOnly;   // the user chose this app's own banner, whatever the pack
+        boolean packFallback; // the pack has no picture for this app: shown as its icon and name in the pack's plain style
         int group = TOOLS; // which heading it goes under in the app drawer
     }
 
@@ -591,18 +592,118 @@ final class Apps {
                 // The pack was uninstalled or is unreadable: fall back to the apps' own art.
             }
         }
+        int clear = 0, solid = 0;
+        List<App> logos = new ArrayList<>();
+        List<float[]> measures = new ArrayList<>();
         for (App a : all) {
             Bitmap art = null, icon = null;
             try {
                 java.io.File f = packFile(pack, a.pkg);
                 if (f != null) art = decodeSampled(f.getAbsolutePath());
                 else if (installed != null) icon = installed.icon(a);
+                if (art != null) {
+                    float[] m = clearEdges(art) ? measure(art) : null;
+                    if (m != null) {
+                        clear++;
+                        logos.add(a);
+                        measures.add(m);
+                    } else {
+                        solid++;
+                    }
+                }
             } catch (Throwable t) {
                 // A bad image just means this app keeps its own picture.
             }
             a.packArt = art;
             a.packIcon = icon;
         }
+        // How big this pack's logos usually look; with too few to tell, each keeps its own size.
+        float usual = 0f;
+        if (measures.size() >= 3) {
+            float[] sizes = new float[measures.size()];
+            for (int i = 0; i < sizes.length; i++) sizes[i] = measures.get(i)[4];
+            Arrays.sort(sizes);
+            usual = sizes[sizes.length / 2];
+        }
+        for (int i = 0; i < logos.size(); i++) {
+            App a = logos.get(i);
+            try {
+                Bitmap even = evenOut(a.packArt, measures.get(i), usual);
+                if (even != a.packArt) a.packArt.recycle();
+                a.packArt = even;
+            } catch (Throwable t) {
+                // Keeps the picture as the pack drew it.
+            }
+        }
+        // Packs of logos on a see-through background (and installed icon packs) look plain and
+        // dark, so an app the pack doesn't cover gets a matching plain tile rather than its own
+        // bright banner. Packs of full coloured tiles leave those apps with their banners.
+        boolean plain = installed != null || clear > solid;
+        for (App a : all) a.packFallback = plain && a.packArt == null && a.packIcon == null;
+    }
+
+    /** True if a picture's edges are see-through: a logo meant to sit on the tile, not a whole tile. */
+    private static boolean clearEdges(Bitmap b) {
+        if (!b.hasAlpha()) return false;
+        int w = b.getWidth() - 1, h = b.getHeight() - 1;
+        int[][] at = {{0, 0}, {w, 0}, {0, h}, {w, h}, {w / 2, 0}, {w / 2, h}, {0, h / 2}, {w, h / 2}};
+        for (int[] p : at) if ((b.getPixel(p[0], p[1]) >>> 24) > 16) return false;
+        return true;
+    }
+
+    /**
+     * Where a see-through logo sits in its picture, and how big it looks: {left, top, right,
+     * bottom, size}. How big a logo looks depends both on the box round it and on how much of
+     * that box it actually covers (a bold word looks bigger than a thin badge in the same box),
+     * so the size is taken halfway between the two. Null if the picture is empty.
+     */
+    private static float[] measure(Bitmap b) {
+        int w = b.getWidth(), h = b.getHeight();
+        int[] px = new int[w * h];
+        b.getPixels(px, 0, w, 0, 0, w, h);
+        int left = w, top = h, right = -1, bottom = -1;
+        double ink = 0;
+        for (int y = 0; y < h; y++) {
+            int row = y * w;
+            for (int x = 0; x < w; x++) {
+                int alpha = px[row + x] >>> 24;
+                ink += alpha;
+                if (alpha > 24) {
+                    if (x < left) left = x;
+                    if (x > right) right = x;
+                    if (y < top) top = y;
+                    if (y > bottom) bottom = y;
+                }
+            }
+        }
+        if (right < 0) return null;
+        double area = (double) w * h;
+        double box = (right - left + 1) * (double) (bottom - top + 1) / area;
+        double covered = ink / 255.0 / area;
+        return new float[]{left, top, right + 1, bottom + 1, (float) Math.pow(covered * box, 0.25)};
+    }
+
+    /**
+     * Pack authors leave different margins round their logos, so one tile's logo can look far
+     * bigger than the next. This redraws a logo centred on a 16:9 picture, nudged towards the
+     * size the pack's logos usually are: one more than 12% bigger or smaller than usual is
+     * brought back to that limit, and the rest keep the size their author chose. A logo never
+     * reaches the tile's edges. With {@code usual} 0 only that last rule applies.
+     */
+    private static Bitmap evenOut(Bitmap src, float[] m, float usual) {
+        int w = src.getWidth();
+        int outW = Math.max(320, Math.min(512, w)), outH = outW * 9 / 16;
+        float bw = m[2] - m[0], bh = m[3] - m[1], size = m[4];
+        float want = usual > 0 ? Math.min(Math.max(size, usual * 0.88f), usual * 1.12f) : size;
+        float k = (outW / (float) w) * want / size;
+        k = Math.min(k, Math.min(outW * 0.86f / bw, outH * 0.74f / bh));
+        Bitmap out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888);
+        float dw = bw * k, dh = bh * k;
+        android.graphics.RectF dst = new android.graphics.RectF((outW - dw) / 2f, (outH - dh) / 2f,
+                (outW + dw) / 2f, (outH + dh) / 2f);
+        new Canvas(out).drawBitmap(src, new android.graphics.Rect((int) m[0], (int) m[1], (int) m[2], (int) m[3]), dst,
+                new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG | android.graphics.Paint.ANTI_ALIAS_FLAG));
+        return out;
     }
 
     /**

@@ -413,6 +413,8 @@ final class TileView extends View {
             drawFill(c, app.packArt);
         } else if (app.packIcon != null && !app.ownOnly) {
             drawPackIcon(c);
+        } else if (app.packFallback && !app.ownOnly) {
+            drawPlain(c, app, artW, artH, bitmapPaint);
         } else if (app.banner != null && !prefs.darkTiles()) {
             drawFill(c, app.banner);
         } else {
@@ -469,6 +471,27 @@ final class TileView extends View {
         int iconSize = (int) (artH * 0.64f);
         int left = (artW - iconSize) / 2, top = (artH - iconSize) / 2;
         c.drawBitmap(app.packIcon, null, new Rect(left, top, left + iconSize, top + iconSize), bitmapPaint);
+    }
+
+    /**
+     * For an app the chosen pack has no picture for: its icon and name side by side in white,
+     * centred and about the size of the pack's logos, so it sits in the row like one of them.
+     */
+    static void drawPlain(Canvas c, Apps.App app, float w, float h, Paint bitmapPaint) {
+        TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+        text.setColor(0xF2FFFFFF);
+        text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        text.setTextSize(h * 0.17f);
+        float icon = app.icon != null ? h * 0.34f : 0f, gap = app.icon != null ? h * 0.07f : 0f;
+        CharSequence name = TextUtils.ellipsize(app.label, text, w * 0.82f - icon - gap, TextUtils.TruncateAt.END);
+        float total = icon + gap + text.measureText(name, 0, name.length());
+        float x = (w - total) / 2f;
+        if (app.icon != null) {
+            c.drawBitmap(app.icon, null, new RectF(x, (h - icon) / 2f, x + icon, (h + icon) / 2f), bitmapPaint);
+            x += icon + gap;
+        }
+        Paint.FontMetrics fm = text.getFontMetrics();
+        c.drawText(name, 0, name.length(), x, h / 2f - (fm.ascent + fm.descent) / 2f, text);
     }
 
     /** The app's icon and name on a plain dark card: used for apps without a TV banner, and for dark tile style. */
